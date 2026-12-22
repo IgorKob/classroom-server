@@ -376,6 +376,7 @@ Content-Type: application/json
 
 | Маршрут | Доступ | Назначение |
 | --- | --- | --- |
+| `POST /api/v1/student/auth/register` | без токена | самостоятельная регистрация `{username,password,displayName?}` → `{token,expiresAt,student}`; лимит 5 запросов за 10 минут с IP |
 | `POST /api/v1/student/auth/login` | без токена | `{username,password}` → `{token,expiresAt,student}`; действует тот же лимит `login` |
 | `GET /api/v1/student/auth/me` | студент | текущий профиль `{kind:"student",student,expiresAt}` |
 | `POST /api/v1/student/auth/logout` | студент | отзывает текущую студенческую сессию |
@@ -385,6 +386,8 @@ Content-Type: application/json
 | `PATCH /api/v1/students/{id}` | admin | изменить `displayName`, `status` (`active`/`disabled`) и/или `password` |
 
 Студенческий вход и ошибка входа пишутся в аудит как `student.login` с `actorType=student`, `actorRole=student`, `ip` и `details={username,displayName}`; пароль в аудит не попадает. Успешный вход также обновляет `lastLoginAt`. При отключении профиля или смене пароля его студенческие сессии отзываются. Токен — случайная строка, в БД хранится только SHA-256; срок жизни задаёт `CLASSROOM_SESSION_TTL_MINUTES`. В веб-панели раздел «Студенты» показывает профили, активные сеансы и последние входы.
+
+Самостоятельная регистрация сразу создаёт активный профиль студента и сессию, пишет аудит `student.register` и первое событие `student.login`; логин сравнивается без учёта регистра и должен быть свободен и среди студентов, и среди сотрудников. Если саморегистрация не нужна, конкретный профиль можно отключить через `PATCH /api/v1/students/{id}`. Панель `Студенты` опрашивает сервер автоматически и показывает новые профили и входы без нажатия «Обновить».
 
 ### 2.3 Регистрация ПК и подключение
 

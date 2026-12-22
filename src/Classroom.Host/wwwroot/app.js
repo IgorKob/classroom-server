@@ -493,6 +493,7 @@
         ${stat('Входов сегодня', todayCount, 'успешные входы')}
         ${stat('Последний вход', logins.length ? fmtDate(logins[0].at) : '—', 'по журналу входов')}
       </div>
+      <p class="panel-footnote" style="margin:0 0 16px">Профили, активные сеансы и входы обновляются автоматически.</p>
       <div class="section-head"><h2>Входы студентов</h2></div>
       ${logins.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Время</th><th>Студент</th><th>Результат</th><th>IP-адрес</th></tr></thead><tbody>${loginRows}</tbody></table></div></div>` : empty('Входов студентов пока нет.')}
       <div class="section-head"><h2>Профили студентов</h2></div>

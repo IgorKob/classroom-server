@@ -98,6 +98,31 @@ public sealed partial class ServerCore
         }
         if (Credentials.IsLegacyPasswordHash(student.PasswordHash))
             student = student with { PasswordHash = Credentials.HashPassword(credential) };
+        return IssueStudentSession(student, ip, clientVersion);
+    }
+
+    public object StudentRegister(string username, string credential, string? displayName, string? ip, string? clientVersion)
+    {
+        var now = Now();
+        username = username.Trim();
+        RequireValidUsername(username);
+        var name = displayName?.Trim();
+        if (string.IsNullOrWhiteSpace(name)) name = username;
+        if (name.Length > 128) throw new ProtocolException("VALIDATION_ERROR", "Слишком длинное имя");
+        RequirePassword(credential);
+        if (_store.GetStudentByUsername(username) is not null || _store.GetUserByUsername(username) is not null)
+            throw new ProtocolException("CONFLICT", "Такой логин уже занят");
+        var student = new StudentRecord(Guid.CreateVersion7().ToString(), username, name, "active",
+            Credentials.HashPassword(credential), now, now, null, null, null, 1);
+        _store.InsertStudent(student);
+        _store.Audit(now, "student", student.Id, "student", "student.register", "student", student.Id, ip: ip,
+            detailsJson: JsonSerializer.Serialize(new { username = student.Username, displayName = student.DisplayName }));
+        return IssueStudentSession(student, ip, clientVersion);
+    }
+
+    private object IssueStudentSession(StudentRecord student, string? ip, string? clientVersion)
+    {
+        var now = Now();
         var accessValue = Credentials.NewSecret(36);
         var expiresAt = now + _options.SessionTtlMinutes * 60_000L;
         _store.InsertStudentSession(Guid.CreateVersion7().ToString(), student.Id, Credentials.HashToken(accessValue),

@@ -157,6 +157,38 @@ public sealed class StudentTests
     }
 
     [Fact]
+    public void SelfRegistration_CreatesProfileSignsInAndIsAudited()
+    {
+        using var env = new CoreEnv();
+
+        var signup = Json(env.Core.StudentRegister("new_student", RosterCredential, "Новый Студент", "10.30.40.50", "student-test"));
+        var accessValue = signup.Text("token")!;
+        Assert.NotEmpty(accessValue);
+        Assert.Equal("student", signup.GetProperty("student").Text("role"));
+        Assert.Equal("Новый Студент", signup.GetProperty("student").Text("displayName"));
+        Assert.NotNull(env.Core.AuthenticateStudent(accessValue));
+
+        var student = Assert.Single(Json(env.Core.ListStudents(env.Admin)).EnumerateArray());
+        Assert.Equal("new_student", student.Text("username"));
+        Assert.True(student.GetProperty("activeSession").GetBoolean());
+        var entry = Assert.Single(Logins(env).EnumerateArray());
+        Assert.Equal("success", entry.Text("result"));
+        Assert.Equal("student", entry.Text("actorRole"));
+        Assert.Equal("10.30.40.50", entry.Text("ip"));
+
+        var registration = Json(env.Core.ListAudit(env.Admin, 100)).EnumerateArray()
+            .Single(item => item.Text("action") == "student.register");
+        Assert.Equal("student", registration.Text("actorType"));
+        Assert.Equal("student", registration.Text("actorRole"));
+        Assert.Equal("new_student", registration.GetProperty("details").Text("username"));
+        Assert.DoesNotContain(RosterCredential, registration.GetRawText(), StringComparison.Ordinal);
+
+        env.ThrowsCode(() => env.Core.StudentRegister("new_student", RosterCredential, null, null, null), "CONFLICT");
+        env.ThrowsCode(() => env.Core.StudentRegister("invalid-registration", "short", null, null, null), "VALIDATION_ERROR");
+        env.ThrowsCode(() => env.Core.StudentRegister("admin", RosterCredential, null, null, null), "CONFLICT");
+    }
+
+    [Fact]
     public void LegacyStudentHash_IsUpgradedAfterSuccessfulLogin()
     {
         using var env = new CoreEnv();

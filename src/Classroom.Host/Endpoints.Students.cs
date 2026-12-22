@@ -22,6 +22,12 @@ internal static partial class Endpoints
             return ApiHelpers.Handle(() => core.UpdateStudent(h.Auth(core), id, body));
         });
 
+        app.MapPost("/api/v1/student/auth/register", async (HttpContext h, ServerCore core) =>
+        {
+            var body = await h.BodyAsync();
+            return ApiHelpers.Handle(() => core.StudentRegister(body.RequiredText("username"), body.RequiredText("password"),
+                body.Text("displayName"), h.Connection.RemoteIpAddress?.ToString(), h.Request.Headers.UserAgent.ToString()));
+        }).RequireRateLimiting("student-register");
         app.MapPost("/api/v1/student/auth/login", async (HttpContext h, ServerCore core) =>
         {
             var body = await h.BodyAsync();
