@@ -46,7 +46,21 @@ var options = new CoreOptions
 };
 var store = new ClassroomStore(dbPath);
 var core = new ServerCore(store, options);
-core.Initialize(Env("CLASSROOM_BOOTSTRAP_USER") ?? "admin", Env("CLASSROOM_BOOTSTRAP_SECRET"));
+var bootstrapUser = Env("CLASSROOM_BOOTSTRAP_USER") ?? "admin";
+var bootstrapSecret = Env("CLASSROOM_BOOTSTRAP_SECRET");
+if (OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(bootstrapSecret))
+{
+    store.Migrate();
+    if (store.CountUsers() == 0)
+    {
+        bootstrapSecret = Credentials.NewSecret(24);
+        var passwordFile = Path.Combine(Path.GetDirectoryName(dbPath)!, "bootstrap-admin-password.txt");
+        File.WriteAllText(passwordFile, bootstrapSecret + Environment.NewLine);
+        Console.WriteLine($"Первичный администратор: {bootstrapUser}");
+        Console.WriteLine($"Пароль создан: {passwordFile}");
+    }
+}
+core.Initialize(bootstrapUser, bootstrapSecret);
 var backupIntervalHours = double.TryParse(Env("CLASSROOM_BACKUP_INTERVAL_HOURS"), out var bi) && bi > 0 ? bi : 24;
 
 var builder = WebApplication.CreateBuilder(args);

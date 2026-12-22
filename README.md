@@ -4,6 +4,20 @@
 
 В репозитории нет веб-интерфейса и готового агента ПК. `docs/ui-preview.html` — статический макет без подключения к API. `Classroom.TestClient` — смоук-клиент, который для проверки играет роль агента ПК.
 
+## Быстрая установка (Windows)
+
+Скачайте [ClassroomServerSetup-1.0.0.exe](dist/ClassroomServerSetup-1.0.0.exe) или файл из [GitHub Releases](https://github.com/IgorKob/classroom-server/releases/latest) и запустите его.
+
+Установщик ставит сервер в `%LOCALAPPDATA%\Programs\Classroom Server`, создаёт ярлыки в меню «Пуск» и, по желанию, на рабочем столе. Ярлык **Classroom Server** запускает локальный сервер на `http://127.0.0.1:7443` (HTTP только на loopback). Ярлык **Макет интерфейса** открывает статический макет. Установщик не подписан, поэтому SmartScreen может показать предупреждение.
+
+При первом запуске создаётся администратор `admin`; пароль генерируется и записывается в `data\bootstrap-admin-password.txt` рядом с установленным сервером. Путь к файлу печатается в консоли. Закрыть сервер — `Ctrl+C` в этом окне. Удаление — через «Установленные приложения» Windows; каталог `data` с БД и паролем остаётся. Для HTTPS/LAN используйте настройку из [docs/OPERATIONS.md](docs/OPERATIONS.md), а не локальный HTTP-ярлык.
+
+Пересобрать установщик из исходников (нужен Inno Setup 6):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy/build-windows-installer.ps1
+```
+
 ## Состав
 
 | Путь | Назначение |
@@ -15,7 +29,9 @@
 | `src/Classroom.TestClient` | Смоук-клиент: вход, регистрация ПК, WS, команда `test.ping` |
 | `src/Classroom.LoadTest` | Нагрузочный WSS-клиент: N агентов ПК, регистрация и `test.ping`; см. `src/Classroom.LoadTest/README.md` |
 | `tests/Classroom.Tests` | xUnit-тесты Core/Manager на временной SQLite |
-| `deploy` | systemd unit, пример env, publish-скрипт, публичный CA-сертификат |
+| `deploy` | systemd unit, пример env, Linux publish, сборка Windows-установщика, публичный CA-сертификат |
+| `packaging/windows` | Inno Setup script и launcher `run.cmd` |
+| `dist` | собранный установщик `ClassroomServerSetup-1.0.0.exe` |
 | `docs` | Протокол, эксплуатация, UI-макет |
 
 ## Требования
@@ -45,7 +61,7 @@ dotnet run --project src/Classroom.Host
 
 Сервер слушает `127.0.0.1:7443`. Каталог данных по умолчанию — `data/` от текущего каталога: `data/manager.db`, `data/files`, `data/backups`.
 
-При пустой БД создаётся администратор `admin` (или `CLASSROOM_BOOTSTRAP_USER`) с паролем из `CLASSROOM_BOOTSTRAP_SECRET`. Без секрета пустая БД не запускается. На непустой БД секрет не нужен.
+При пустой БД создаётся администратор `admin` (или `CLASSROOM_BOOTSTRAP_USER`) с паролем из `CLASSROOM_BOOTSTRAP_SECRET`. На непустой БД секрет не нужен. В Windows-сборке без `CLASSROOM_BOOTSTRAP_SECRET` пароль создаётся автоматически в `bootstrap-admin-password.txt` рядом с БД.
 
 `CLASSROOM_TLS_MODE=http` (или `CLASSROOM_HTTP_INSECURE=1`) отключает TLS. Для реального контура используйте `CLASSROOM_CERT` и `CLASSROOM_KEY`; полный список переменных — в [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
