@@ -724,6 +724,7 @@
   }
 
   async function initialize() {
+    if (location.search) history.replaceState(null, '', location.pathname + location.hash);
     bindStaticHandlers();
     if (!ctx.auth) { showLogin(); return; }
     try {

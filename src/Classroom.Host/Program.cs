@@ -143,8 +143,18 @@ if (uiRoot is not null)
     app.UseStaticFiles(new StaticFileOptions { FileProvider = uiFiles, RequestPath = "/ui" });
     app.Use(async (context, next) =>
     {
-        if (context.Request.Path.Value is "/ui" or "/ui/")
+        if (context.Request.Path.Value == "/ui")
         {
+            context.Response.Redirect("/ui/", permanent: false);
+            return;
+        }
+        if (context.Request.Path.Value == "/ui/")
+        {
+            if (context.Request.QueryString.HasValue)
+            {
+                context.Response.Redirect("/ui/", permanent: false);
+                return;
+            }
             context.Response.ContentType = "text/html; charset=utf-8";
             await context.Response.SendFileAsync(Path.Combine(uiRoot, "index.html"));
             return;

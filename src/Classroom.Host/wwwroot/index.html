@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="light">
 <title>Classroom Server</title>
 <meta name="description" content="Панель управления Classroom Server.">
-<link rel="stylesheet" href="app.css">
-<script defer src="app.js"></script>
+<link rel="stylesheet" href="/ui/app.css">
+<script defer src="/ui/app.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Перейти к содержимому</a>
@@ -33,7 +33,7 @@
     <div class="foot-rule" aria-hidden="true"></div>
   </div>
   <div class="login-main">
-    <form class="panel login-panel" id="login-form">
+    <form class="panel login-panel" id="login-form" method="post" action="/ui/">
       <h1>Вход</h1>
       <div class="field">
         <label for="login-user">Логин</label>
