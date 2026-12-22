@@ -11,6 +11,8 @@ internal static partial class Endpoints
             ApiHelpers.Handle(() => core.ListStudents(h.Auth(core))));
         app.MapGet("/api/v1/students/logins", (HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.ListStudentLogins(h.Auth(core), h.QueryInt("limit") ?? 100)));
+        app.MapGet("/api/v1/students/activity", (HttpContext h, ServerCore core) =>
+            ApiHelpers.Handle(() => core.ListStudentActivity(h.Auth(core), h.QueryInt("limit") ?? 100)));
         app.MapPost("/api/v1/students", async (HttpContext h, ServerCore core) =>
         {
             var body = await h.BodyAsync();
@@ -38,7 +40,7 @@ internal static partial class Endpoints
             ApiHelpers.Handle(() => core.GetStudentMe(ApiHelpers.Bearer(h.Request))));
         app.MapPost("/api/v1/student/auth/logout", (HttpContext h, ServerCore core) =>
         {
-            core.StudentLogout(ApiHelpers.Bearer(h.Request));
+            core.StudentLogout(ApiHelpers.Bearer(h.Request), h.Connection.RemoteIpAddress?.ToString());
             return Results.Json(new { ok = true });
         });
     }

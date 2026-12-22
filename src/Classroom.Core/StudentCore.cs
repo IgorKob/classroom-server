@@ -27,12 +27,22 @@ public sealed partial class ServerCore
     public IReadOnlyList<object> ListStudentLogins(AuthContext? auth, int limit = 100)
     {
         RequireAdmin(auth);
-        return _store.ListAudit(Math.Clamp(limit, 1, 500), action: "student.login").Select(a => (object)new
-        {
-            id = a.Id, at = a.At, actorType = a.ActorType, actorId = a.ActorId, actorRole = a.ActorRole,
-            action = a.Action, result = a.Result, error = a.Error, ip = a.Ip, details = ParseJson(a.DetailsJson),
-        }).ToList();
+        return _store.ListAudit(Math.Clamp(limit, 1, 500), action: "student.login")
+            .Select(a => (object)ViewStudentActivity(a)).ToList();
     }
+
+    public IReadOnlyList<object> ListStudentActivity(AuthContext? auth, int limit = 100)
+    {
+        RequireUser(auth);
+        return _store.ListStudentActivity(Math.Clamp(limit, 1, 500))
+            .Select(a => (object)ViewStudentActivity(a)).ToList();
+    }
+
+    private static object ViewStudentActivity(AuditRecord a) => new
+    {
+        id = a.Id, at = a.At, actorType = a.ActorType, actorId = a.ActorId, actorRole = a.ActorRole,
+        action = a.Action, result = a.Result, error = a.Error, ip = a.Ip, details = ParseJson(a.DetailsJson),
+    };
 
     public object CreateStudent(AuthContext? auth, JsonElement body)
     {
@@ -152,9 +162,17 @@ public sealed partial class ServerCore
         return new { kind = "student", student = ViewStudent(auth.Student, true), expiresAt = auth.Session.ExpiresAt };
     }
 
-    public void StudentLogout(string? accessValue)
+    public void StudentLogout(string? accessValue, string? ip = null)
     {
         var auth = AuthenticateStudent(accessValue) ?? throw new ProtocolException("AUTH_INVALID", "Требуется вход студента");
-        _store.RevokeStudentSession(auth.Session.Id, Now());
+        var now = Now();
+        _store.RevokeStudentSession(auth.Session.Id, now);
+        _store.Audit(now, "student", auth.Student.Id, "student", "student.logout", "student", auth.Student.Id,
+            result: "success", ip: ip,
+            detailsJson: JsonSerializer.Serialize(new
+            {
+                username = auth.Student.Username, displayName = auth.Student.DisplayName,
+                sessionId = auth.Session.Id,
+            }));
     }
 }

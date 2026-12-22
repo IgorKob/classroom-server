@@ -86,7 +86,7 @@ builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.Limits.MaxRequestBodySize = 2 * 1024 * 1024;
-    kestrel.Listen(bindAddress, port, listen => { if (tlsCertificate is not null) listen.UseHttps(tlsCertificate); });
+    kestrel.Listen(bindAddress, port, listen => { if (legacyCertificate is not null) listen.UseHttps(legacyCertificate); });
 });
 if (legacyCertificate is not null && legacyPort > 0)
     builder.Services.AddHostedService(sp => new LegacyCoreBridge(core, legacyCertificate, bindAddress, legacyPort,

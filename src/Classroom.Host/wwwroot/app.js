@@ -170,7 +170,7 @@
       let students = [];
       let studentLogins = [];
       if (ctx.user.role === 'admin') {
-        [students, studentLogins] = await Promise.all([api('students'), api('students/logins?limit=100')]);
+        [students, studentLogins] = await Promise.all([api('students'), api('students/activity?limit=100')]);
       }
       ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, students, studentLogins, leases };
       el('api-status').textContent = 'API подключён';
@@ -453,21 +453,23 @@
   function renderStudents() {
     if (ctx.user.role !== 'admin') return pageHead('Студенты');
     const students = ctx.data.students || [];
-    const logins = ctx.data.studentLogins || [];
+    const activity = ctx.data.studentLogins || [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const successful = logins.filter(item => item.result === 'success');
-    const todayCount = successful.filter(item => item.at >= today.getTime()).length;
+    const logins = activity.filter(item => item.action === 'student.login' && item.result === 'success');
+    const todayCount = logins.filter(item => item.at >= today.getTime()).length;
     const activeSessions = students.filter(item => item.activeSession).length;
 
-    const loginRows = logins.map(item => {
+    const activityRows = activity.map(item => {
       const details = item.details || {};
       const student = students.find(entry => entry.id === item.actorId);
       const who = details.displayName || student?.displayName || 'Неизвестный студент';
       const login = details.username || student?.username || '—';
+      const eventName = item.action === 'student.logout' ? 'Выход' : 'Вход';
       return `<tr>
         <td data-label="Время"><time class="mono">${esc(fmtStamp(item.at))}</time></td>
         <td data-label="Студент"><span class="name">${esc(who)}</span><span class="sub mono">${esc(login)}</span></td>
+        <td data-label="Событие"><span class="name">${eventName}</span></td>
         <td data-label="Результат">${auditBadge(item.result)}${item.error ? `<span class="sub mono">${esc(item.error)}</span>` : ''}</td>
         <td data-label="IP-адрес"><span class="mono">${esc(item.ip || '—')}</span></td>
       </tr>`;
@@ -491,11 +493,11 @@
         ${stat('Профили', students.length, `${students.filter(student => student.status === 'active').length} активных`)}
         ${stat('Активные сеансы', activeSessions, 'действующий вход студента')}
         ${stat('Входов сегодня', todayCount, 'успешные входы')}
-        ${stat('Последний вход', logins.length ? fmtDate(logins[0].at) : '—', 'по журналу входов')}
+        ${stat('Последнее событие', activity.length ? fmtDate(activity[0].at) : '—', 'вход или выход')}
       </div>
-      <p class="panel-footnote" style="margin:0 0 16px">Профили, активные сеансы и входы обновляются автоматически.</p>
-      <div class="section-head"><h2>Входы студентов</h2></div>
-      ${logins.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Время</th><th>Студент</th><th>Результат</th><th>IP-адрес</th></tr></thead><tbody>${loginRows}</tbody></table></div></div>` : empty('Входов студентов пока нет.')}
+      <p class="panel-footnote" style="margin:0 0 16px">Профили, активные сеансы, входы и выходы обновляются автоматически.</p>
+      <div class="section-head"><h2>Входы и выходы студентов</h2></div>
+      ${activity.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Время</th><th>Студент</th><th>Событие</th><th>Результат</th><th>IP-адрес</th></tr></thead><tbody>${activityRows}</tbody></table></div></div>` : empty('Событий входа и выхода студентов пока нет.')}
       <div class="section-head"><h2>Профили студентов</h2></div>
       ${students.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Студент</th><th>Логин</th><th>Статус</th><th>Последний вход</th><th class="actions-col">Действия</th></tr></thead><tbody>${studentRows}</tbody></table></div></div>` : empty('Профилей студентов пока нет. Добавьте первый профиль.')}`;
   }

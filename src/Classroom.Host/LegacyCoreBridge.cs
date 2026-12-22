@@ -66,41 +66,74 @@ public sealed class LegacyCoreBridge : BackgroundService
             }, stoppingToken);
             using var reader = new StreamReader(ssl, new UTF8Encoding(false), false, 65536, true);
             await using var writer = new StreamWriter(ssl, new UTF8Encoding(false), 65536, true) { AutoFlush = true, NewLine = "\n" };
-            while (!stoppingToken.IsCancellationRequested)
+            var writeGate = new SemaphoreSlim(1, 1);
+            using var connectionCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            Task? eventsPump = null;
+            async Task SendAsync(object payload)
             {
-                var line = await reader.ReadLineAsync(stoppingToken);
-                if (line is null) break;
-                if (string.IsNullOrWhiteSpace(line)) continue;
+                await writeGate.WaitAsync(connectionCts.Token);
+                try { await writer.WriteLineAsync(JsonSerializer.Serialize(payload)); }
+                finally { writeGate.Release(); }
+            }
 
-                string? id = null;
-                object response;
-                var logout = false;
-                try
+            try
+            {
+                while (!stoppingToken.IsCancellationRequested)
                 {
-                    using var document = JsonDocument.Parse(line);
-                    var request = document.RootElement;
-                    if (request.ValueKind != JsonValueKind.Object) throw new ProtocolException("invalid_json", "Ожидался JSON-объект");
-                    if (request.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String)
-                        id = idElement.GetString();
-                    var (result, close) = await HandleRequestAsync(request, remote, stoppingToken);
-                    logout = close;
-                    response = new { v = 1, id, ok = true, result };
+                    var line = await reader.ReadLineAsync(stoppingToken);
+                    if (line is null) break;
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+
+                    string? id = null;
+                    object response;
+                    var logout = false;
+                    try
+                    {
+                        using var document = JsonDocument.Parse(line);
+                        var request = document.RootElement;
+                        if (request.ValueKind != JsonValueKind.Object) throw new ProtocolException("invalid_json", "Ожидался JSON-объект");
+                        if (request.TryGetProperty("id", out var idElement) && idElement.ValueKind == JsonValueKind.String)
+                            id = idElement.GetString();
+                        if (Text(request, "op") == "events.subscribe")
+                        {
+                            var auth = _core.Authenticate(Text(request, "access_token"))
+                                ?? throw new ProtocolException("authentication_failed", "Требуется вход сотрудника");
+                            eventsPump ??= Task.Run(() => PumpStudentEventsAsync(auth, SendAsync, connectionCts.Token));
+                            response = new { v = 1, id, ok = true, result = new { } };
+                        }
+                        else
+                        {
+                            var (result, close) = await HandleRequestAsync(request, remote, stoppingToken);
+                            logout = close;
+                            response = new { v = 1, id, ok = true, result };
+                        }
+                    }
+                    catch (ProtocolException failure)
+                    {
+                        response = Error(id, MapErrorCode(failure.Code), failure.Message);
+                    }
+                    catch (JsonException)
+                    {
+                        response = Error(id, "invalid_json", "Некорректный JSON");
+                    }
+                    catch (Exception failure)
+                    {
+                        _logger.LogError(failure, "Legacy protocol request failed");
+                        response = Error(id, "internal_error", "Внутренняя ошибка сервера");
+                    }
+                    await SendAsync(response);
+                    if (logout) break;
                 }
-                catch (ProtocolException failure)
+            }
+            finally
+            {
+                connectionCts.Cancel();
+                if (eventsPump is not null)
                 {
-                    response = Error(id, MapErrorCode(failure.Code), failure.Message);
+                    try { await eventsPump; }
+                    catch (OperationCanceledException) { }
+                    catch (Exception failure) when (failure is IOException or SocketException or ObjectDisposedException) { }
                 }
-                catch (JsonException)
-                {
-                    response = Error(id, "invalid_json", "Некорректный JSON");
-                }
-                catch (Exception failure)
-                {
-                    _logger.LogError(failure, "Legacy protocol request failed");
-                    response = Error(id, "internal_error", "Внутренняя ошибка сервера");
-                }
-                await writer.WriteLineAsync(JsonSerializer.Serialize(response));
-                if (logout) break;
             }
         }
         catch (AuthenticationException failure)
@@ -148,7 +181,7 @@ public sealed class LegacyCoreBridge : BackgroundService
         {
             "staff.logout" => await LogoutAsync(auth),
             "events.subscribe" => (new { }, false),
-            "events.list" => (Array.Empty<object>(), false),
+            "events.list" => (ListStudentEvents(auth, 100), false),
             "classroom.list" => (MapClassrooms(_core.ListClassrooms(auth)), false),
             "workstation.list" => (MapWorkstations(_core.ListWorkstations(auth), Text(request, "classroom_id")), false),
             "lease.state" => (MapLease(RequiredText(request, "classroom_id"), ToElement(_core.GetLease(auth, RequiredText(request, "classroom_id")))), false),
@@ -162,6 +195,94 @@ public sealed class LegacyCoreBridge : BackgroundService
             _ => throw new ProtocolException("unsupported_operation", "Операция не поддерживается сервером"),
         };
     }
+
+    private IReadOnlyList<object> ListStudentEvents(AuthContext auth, int limit) =>
+        _core.ListStudentActivity(auth, limit)
+            .Select(ToElement)
+            .Select(StudentEvent)
+            .Where(item => item is not null)
+            .Select(item => (object)StudentEventView(item!))
+            .ToArray();
+
+    private async Task PumpStudentEventsAsync(AuthContext auth, Func<object, Task> send, CancellationToken ct)
+    {
+        long lastId = _core.ListStudentActivity(auth, 1).Select(ToElement)
+            .Select(item => item.GetProperty("id").GetInt64()).DefaultIfEmpty(0).Max();
+        while (!ct.IsCancellationRequested)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            foreach (var item in _core.ListStudentActivity(auth, 100).Select(ToElement)
+                         .Reverse())
+            {
+                var id = item.GetProperty("id").GetInt64();
+                if (id <= lastId) continue;
+                lastId = id;
+                if (StudentEvent(item) is not { } studentEvent) continue;
+                var createdAt = FromMillis(studentEvent.At);
+                await send(new
+                {
+                    v = 1,
+                    @event = studentEvent.Type,
+                    payload = new
+                    {
+                        event_id = studentEvent.Id,
+                        created_at = createdAt,
+                        payload = StudentEventPayload(studentEvent),
+                        source_id = studentEvent.SourceId,
+                        classroom_id = (string?)null,
+                        time = createdAt,
+                    },
+                });
+            }
+        }
+    }
+
+    private static object StudentEventView(LegacyStudentEvent item) => new
+    {
+        id = item.Id,
+        type = item.Type,
+        source_id = item.SourceId,
+        classroom_id = (string?)null,
+        created_at = FromMillis(item.At),
+        payload = StudentEventPayload(item),
+    };
+
+    private static object StudentEventPayload(LegacyStudentEvent item) => new
+    {
+        student_id = item.SourceId,
+        username = item.Username,
+        display_name = item.DisplayName,
+        role = "student",
+        reason = item.Reason,
+    };
+
+    private static LegacyStudentEvent? StudentEvent(JsonElement item)
+    {
+        if (Text(item, "result") != "success") return null;
+        var action = Text(item, "action");
+        var type = action switch
+        {
+            "student.login" => "student.session.started",
+            "student.logout" => "student.session.ended",
+            _ => null,
+        };
+        if (type is null) return null;
+        var details = item.TryGetProperty("details", out var value) && value.ValueKind == JsonValueKind.Object
+            ? value : default;
+        var username = Text(details, "username") ?? "";
+        var id = item.GetProperty("id").GetInt64();
+        return new LegacyStudentEvent(
+            "student-" + id,
+            type,
+            Text(item, "actorId"),
+            item.GetProperty("at").GetInt64(),
+            username,
+            Text(details, "displayName") ?? username,
+            action == "student.logout" ? "logout" : "login");
+    }
+
+    private sealed record LegacyStudentEvent(
+        string Id, string Type, string? SourceId, long At, string Username, string DisplayName, string Reason);
 
     private async Task<(object? Result, bool Logout)> LogoutAsync(AuthContext auth)
     {

@@ -31,6 +31,9 @@ public sealed class StudentTests
 
     private static JsonElement Logins(CoreEnv env) => Json(env.Core.ListStudentLogins(env.Admin, 100));
 
+    private static JsonElement Activity(CoreEnv env, AuthContext? auth = null) =>
+        Json(env.Core.ListStudentActivity(auth ?? env.Admin, 100));
+
     [Fact]
     public void CreateAndLogin_RecordsVisibleLoginEvent_AndMarksStudentOnline()
     {
@@ -116,12 +119,43 @@ public sealed class StudentTests
         var first = Json(env.Core.StudentLogin("study_one", RosterCredential, null, null)).Text("token")!;
         var second = Json(env.Core.StudentLogin("study_one", RosterCredential, null, null)).Text("token")!;
 
-        env.Core.StudentLogout(first);
+        env.Core.StudentLogout(first, "10.20.30.42");
 
         Assert.Null(env.Core.AuthenticateStudent(first));
         Assert.NotNull(env.Core.AuthenticateStudent(second));
         env.ThrowsCode(() => env.Core.GetStudentMe(first), "AUTH_INVALID");
         Assert.Equal("study_one", Json(env.Core.GetStudentMe(second)).GetProperty("student").Text("username"));
+
+        var activityJson = Activity(env);
+        var activity = activityJson.EnumerateArray().ToList();
+        Assert.Equal(["student.logout", "student.login", "student.login"], activity.Select(a => a.Text("action")).ToArray());
+        var logout = activity[0];
+        Assert.Equal("success", logout.Text("result"));
+        Assert.Equal("student", logout.Text("actorRole"));
+        Assert.Equal("10.20.30.42", logout.Text("ip"));
+        Assert.Equal("study_one", logout.GetProperty("details").Text("username"));
+        Assert.Equal("Анна Студентова", logout.GetProperty("details").Text("displayName"));
+        Assert.NotEmpty(logout.GetProperty("details").Text("sessionId")!);
+        Assert.DoesNotContain(RosterCredential, activityJson.GetRawText(), StringComparison.Ordinal);
+        Assert.True(Json(env.Core.ListStudents(env.Admin)).EnumerateArray()
+            .Single(s => s.Text("username") == "study_one").GetProperty("activeSession").GetBoolean());
+    }
+
+    [Fact]
+    public void Activity_IsVisibleToTeacher_ButNotAnonymous()
+    {
+        using var env = new CoreEnv();
+        AddStudent(env);
+        env.CreateUser("activity_teacher");
+        var teacher = env.LoginAuth("activity_teacher", CoreEnv.UserLogin);
+        var accessValue = Json(env.Core.StudentLogin("study_one", RosterCredential, "10.20.30.43", null)).Text("token")!;
+        env.Core.StudentLogout(accessValue, "10.20.30.43");
+
+        var activity = Activity(env, teacher).EnumerateArray().ToList();
+        Assert.Equal(["student.logout", "student.login"], activity.Select(a => a.Text("action")).ToArray());
+        Assert.All(activity, item => Assert.Equal("study_one", item.GetProperty("details").Text("username")));
+        env.ThrowsCode(() => env.Core.ListStudentActivity(null), "AUTH_INVALID");
+        env.ThrowsCode(() => env.Core.ListStudentLogins(teacher), "FORBIDDEN");
     }
 
     [Fact]

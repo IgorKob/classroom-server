@@ -50,6 +50,26 @@ public sealed partial class ClassroomStore
         return result;
     }
 
+    public IReadOnlyList<AuditRecord> ListStudentActivity(int limit = 100)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT id,at,actor_type,actor_id,actor_role,action,target_type,target_id,classroom_id,
+                   result,error,correlation_id,ip,details_json
+            FROM audit_logs WHERE action IN ('student.login','student.logout')
+            ORDER BY id DESC LIMIT @limit
+            """;
+        cmd.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 1000));
+        using var r = cmd.ExecuteReader();
+        var list = new List<AuditRecord>();
+        while (r.Read())
+            list.Add(new AuditRecord(r.GetInt64(0), r.GetInt64(1), r.GetString(2), NStr(r, 3), NStr(r, 4),
+                r.GetString(5), NStr(r, 6), NStr(r, 7), NStr(r, 8), r.GetString(9), NStr(r, 10),
+                NStr(r, 11), NStr(r, 12), r.GetString(13)));
+        return list;
+    }
+
     public void InsertStudent(StudentRecord s)
     {
         using var c = Open();
