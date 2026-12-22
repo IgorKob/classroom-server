@@ -57,8 +57,7 @@ if (OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(bootstrapSecret))
         bootstrapSecret = Credentials.NewSecret(24);
         var passwordFile = Path.Combine(Path.GetDirectoryName(dbPath)!, "bootstrap-admin-password.txt");
         File.WriteAllText(passwordFile, bootstrapSecret + Environment.NewLine);
-        Console.WriteLine($"Первичный администратор: {bootstrapUser}");
-        Console.WriteLine($"Пароль создан: {passwordFile}");
+        Console.WriteLine("Первый запуск: создана учётная запись администратора.");
     }
 }
 core.Initialize(bootstrapUser, bootstrapSecret);
