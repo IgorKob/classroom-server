@@ -1,0 +1,113 @@
+# Classroom Server
+
+Сервер управления учебными ПК: аудитории и аренда, регистрация ПК, команды, файлы, политики, телеметрия, события и журнал аудита. Один процесс ASP.NET Core (.NET 10), SQLite, REST `/api/v1` и WebSocket `/ws`.
+
+В репозитории нет веб-интерфейса и готового агента ПК. `docs/ui-preview.html` — статический макет без подключения к API. `Classroom.TestClient` — смоук-клиент, который для проверки играет роль агента ПК.
+
+## Состав
+
+| Путь | Назначение |
+| --- | --- |
+| `src/Classroom.Contracts` | Конверт и версия протокола, canonical JSON и SHA-256, общие исключения |
+| `src/Classroom.Manager` | SQLite-хранилище, baseline-схема, запросы, резервная копия БД |
+| `src/Classroom.Core` | Доменная логика: вход, аудитории, ПК, аренда, команды, файлы, политики, события, телеметрия, retention |
+| `src/Classroom.Host` | Kestrel, REST-эндпоинты, WebSocket `/ws`, rate limit, фоновое обслуживание |
+| `src/Classroom.TestClient` | Смоук-клиент: вход, регистрация ПК, WS, команда `test.ping` |
+| `src/Classroom.LoadTest` | Нагрузочный WSS-клиент: N агентов ПК, регистрация и `test.ping`; см. `src/Classroom.LoadTest/README.md` |
+| `tests/Classroom.Tests` | xUnit-тесты Core/Manager на временной SQLite |
+| `deploy` | systemd unit, пример env, publish-скрипт, публичный CA-сертификат |
+| `docs` | Протокол, эксплуатация, UI-макет |
+
+## Требования
+
+- .NET SDK 10 (`net10.0` задан в `Directory.Build.props`).
+- Для штатного запуска — TLS-сертификат и закрытый ключ. HTTP допускается только явным dev-режимом.
+- Для Linux-деплоя — Linux x64 и systemd. `deploy/publish.ps1` собирает self-contained single-file бинарник.
+
+## Локальный запуск
+
+Bash:
+
+```bash
+export CLASSROOM_TLS_MODE=http
+export CLASSROOM_BIND=127.0.0.1
+export CLASSROOM_BOOTSTRAP_SECRET='замените-на-длинное-случайное-значение'
+dotnet run --project src/Classroom.Host
+```
+
+PowerShell:
+
+```powershell
+$env:CLASSROOM_TLS_MODE='http'; $env:CLASSROOM_BIND='127.0.0.1'
+$env:CLASSROOM_BOOTSTRAP_SECRET='замените-на-длинное-случайное-значение'
+dotnet run --project src/Classroom.Host
+```
+
+Сервер слушает `127.0.0.1:7443`. Каталог данных по умолчанию — `data/` от текущего каталога: `data/manager.db`, `data/files`, `data/backups`.
+
+При пустой БД создаётся администратор `admin` (или `CLASSROOM_BOOTSTRAP_USER`) с паролем из `CLASSROOM_BOOTSTRAP_SECRET`. Без секрета пустая БД не запускается. На непустой БД секрет не нужен.
+
+`CLASSROOM_TLS_MODE=http` (или `CLASSROOM_HTTP_INSECURE=1`) отключает TLS. Для реального контура используйте `CLASSROOM_CERT` и `CLASSROOM_KEY`; полный список переменных — в [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+### Проверка
+
+```bash
+curl http://127.0.0.1:7443/healthz
+curl http://127.0.0.1:7443/readyz
+```
+
+`/healthz` отвечает `{"status":"ok"}`. `/readyz` читает настройки из БД и отвечает `{"status":"ready"}` либо `503 {"status":"unavailable"}`.
+
+Смоук-клиент:
+
+```bash
+dotnet run --project src/Classroom.TestClient -- \
+  --url http://127.0.0.1:7443 --user admin --password 'пароль'
+```
+
+Флаг `--verbose` печатает типы WS-сообщений. Для HTTPS укажите `--url https://...`. Доверие к локальному CA проверяется флагом `--ca`:
+
+```bash
+dotnet run --project src/Classroom.TestClient -- \
+  --url https://classroom.example:7443 --ca deploy/certs/classroom-server-ca.crt \
+  --user admin --password 'пароль'
+```
+
+Флаг `--insecure` по-прежнему отключает проверку сертификата для тестового контура.
+
+Смоук создаёт аудиторию, ключ регистрации и ПК с модулем `test`, подключается по WS, отправляет команду `test.ping`, проверяет идемпотентность и успешное завершение группы. Файлы, политики, телеметрию, TLS и retention он не проверяет.
+
+Автотесты запускаются из корня: `dotnet test ClassroomServer.slnx`. Нагрузочный сценарий и его параметры — в `src/Classroom.LoadTest/README.md`.
+
+## Деплой
+
+```powershell
+pwsh ./deploy/publish.ps1
+```
+
+Результат — `artifacts/publish/` (Linux x64, self-contained, single-file). Готовые файлы:
+
+- `deploy/classroom-server.service` — unit для `/opt/classroom-server/Classroom.Host`;
+- `deploy/server.env.example` — пример `/etc/classroom-server/server.env`;
+- `deploy/certs/classroom-server-ca.crt` — публичный сертификат локального CA; закрытый ключ CA и серверные `server.crt`/`server.key` в репозиторий не входят.
+
+Пути, сертификаты, systemd, бэкапы, retention и откат описаны в [docs/OPERATIONS.md](docs/OPERATIONS.md).
+
+## Документация
+
+- [docs/PROTOCOL.md](docs/PROTOCOL.md) — REST `/api/v1`, WebSocket `/ws`, конверт, авторизация, команды, файлы, политики, телеметрия, ошибки.
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — systemd, TLS, переменные окружения, бэкапы, retention, обновление и откат.
+- [docs/UI.md](docs/UI.md) — назначение, структура и ограничения статического макета.
+- [docs/ui-preview.html](docs/ui-preview.html) — макет: аудитории, ПК, команды, политики, файлы, журнал. Открывается как локальный файл, без CDN и сети.
+- [docs/ui-preview.png](docs/ui-preview.png) — снимок макета 1440×1000.
+- [docs/DEPLOYED.md](docs/DEPLOYED.md) — что и куда развёрнуто, где пароль администратора и резервная копия прототипа.
+- [docs/LOAD-REPORT.md](docs/LOAD-REPORT.md) — прогон 100 одновременных WSS-агентов и его ограничения.
+
+## Ограничения
+
+- Один экземпляр на БД: соединения WS, ожидания телеметрии и политик хранятся в памяти процесса. Кластер и горизонтальное масштабирование не поддерживаются.
+- CORS и `UseForwardedHeaders` не настроены. Браузер с другого origin и обратный прокси с подменой схемы/IP требуют доработки.
+- Браузерный `WebSocket` не умеет передавать `Authorization`; сервер не принимает токен в query. Веб-клиент к `/ws` потребует прокси или доработки.
+- Веб-интерфейса, установщика и Windows-службы в репозитории нет.
+- Агент ПК не входит в поставку: протокол WS описан в [docs/PROTOCOL.md](docs/PROTOCOL.md), роль агента в смоуке исполняет `Classroom.TestClient`.
+- `core.signing_secret` хранится в БД и не возвращается через `/api/v1/settings`; менять его через API нельзя. Подробнее — в [docs/OPERATIONS.md](docs/OPERATIONS.md).

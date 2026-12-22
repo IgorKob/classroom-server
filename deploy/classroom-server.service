@@ -1,0 +1,27 @@
+[Unit]
+Description=Classroom Core + Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=classroom
+Group=classroom
+WorkingDirectory=/var/lib/classroom-server
+EnvironmentFile=/etc/classroom-server/server.env
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=/var/lib/classroom-server/.net
+ExecStart=/opt/classroom-server/Classroom.Host
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/classroom-server /var/log/classroom-server
+
+[Install]
+WantedBy=multi-user.target

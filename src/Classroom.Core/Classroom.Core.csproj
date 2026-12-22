@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Classroom.Contracts/Classroom.Contracts.csproj" />
+    <ProjectReference Include="../Classroom.Manager/Classroom.Manager.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Classroom.LoadTest</RootNamespace>
+    <AssemblyName>Classroom.LoadTest</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Classroom.Contracts/Classroom.Contracts.csproj" />
+  </ItemGroup>
+</Project>

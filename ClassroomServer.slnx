@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="src/Classroom.Contracts/Classroom.Contracts.csproj" />
+  <Project Path="src/Classroom.Manager/Classroom.Manager.csproj" />
+  <Project Path="src/Classroom.Core/Classroom.Core.csproj" />
+  <Project Path="src/Classroom.Host/Classroom.Host.csproj" />
+  <Project Path="src/Classroom.TestClient/Classroom.TestClient.csproj" />
+  <Project Path="src/Classroom.LoadTest/Classroom.LoadTest.csproj" />
+  <Project Path="tests/Classroom.Tests/Classroom.Tests.csproj" />
+</Solution>

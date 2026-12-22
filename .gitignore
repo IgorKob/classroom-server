@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+run/
+data/
+artifacts/
+*.pfx
+*.pem
+*.key
+Server_data.txt

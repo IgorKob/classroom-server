@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>Classroom.Host</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Classroom.Contracts/Classroom.Contracts.csproj" />
+    <ProjectReference Include="../Classroom.Manager/Classroom.Manager.csproj" />
+    <ProjectReference Include="../Classroom.Core/Classroom.Core.csproj" />
+  </ItemGroup>
+</Project>

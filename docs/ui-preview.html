@@ -1,0 +1,1470 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Classroom Server — макет интерфейса</title>
+<meta name="description" content="Статический макет операторского интерфейса Classroom Server. Данные примера, подключение к API не выполняется.">
+<style>
+  :root {
+    --teal-900: #173936;
+    --teal-800: #1b413e;
+    --teal-700: #214c48;
+    --teal-600: #2c5c57;
+    --teal-100: #e3eeea;
+    --teal-050: #f1f6f4;
+    --red: #b23a42;
+    --ink: #1c2725;
+    --ink-2: #3e4b48;
+    --muted: #67736f;
+    --faint: #687470;
+    --line: #dde3df;
+    --line-strong: #c5cfca;
+    --surface: #f7f9f7;
+    --white: #ffffff;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --radius-panel: 12px;
+    --radius-control: 8px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { background: var(--white); }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--white);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  button, input, select, textarea { font: inherit; }
+  button, a { -webkit-tap-highlight-color: transparent; }
+  a { color: var(--teal-700); text-underline-offset: 3px; }
+  a:hover { color: var(--teal-900); }
+  p, h1, h2, h3 { margin-top: 0; }
+  code, time, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  code { font-size: 0.88em; }
+  svg { display: block; }
+  .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .icon--sm { width: 14px; height: 14px; }
+  .svg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+  :focus-visible { outline: 2px solid var(--teal-900); outline-offset: 2px; border-radius: 4px; }
+  .sidebar :focus-visible { outline-color: var(--white); }
+  ::selection { background: var(--teal-100); color: var(--ink); }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .skip-link {
+    position: absolute; left: 16px; top: -64px; z-index: 100;
+    padding: 10px 14px; border-radius: var(--radius-control);
+    background: var(--teal-800); color: var(--white); font-size: 13px; font-weight: 500;
+    text-decoration: none; border: 1px solid var(--teal-900);
+  }
+  .skip-link:focus { top: 12px; color: var(--white); }
+
+  /* Оболочка */
+  .app { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+  .sidebar {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    display: flex; flex-direction: column;
+    padding: 28px 16px 24px;
+    background: var(--teal-700); color: #e9f2ef;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 12px;
+    padding: 2px 8px; margin-bottom: 32px;
+    color: var(--white); text-decoration: none;
+  }
+  .brand:hover { color: var(--white); }
+  .brand-mark {
+    width: 34px; height: 34px; display: grid; place-items: center; flex: none;
+    border: 1px solid rgba(255, 255, 255, 0.34); border-radius: 9px;
+    color: #f3faf7; background: var(--teal-800);
+  }
+  .brand-mark .icon { width: 19px; height: 19px; stroke-width: 1.5; }
+  .brand-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .brand-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+  .brand-sub { font-size: 11.5px; color: #a9c2bc; line-height: 1.35; }
+  .nav { display: flex; flex-direction: column; }
+  .nav-group + .nav-group { margin-top: 20px; }
+  .nav-label { margin: 0 8px 8px; font-size: 11.5px; color: #a9c2bc; line-height: 1.4; }
+  .nav-link {
+    display: flex; align-items: center; gap: 10px;
+    min-height: 40px; padding: 8px 10px 8px 8px;
+    border-left: 2px solid transparent; border-radius: 0 8px 8px 0;
+    color: #dce9e6; text-decoration: none; font-size: 14px; line-height: 1.3;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+  .nav-link + .nav-link { margin-top: 2px; }
+  .nav-link .icon { color: #a9c2bc; }
+  .nav-link:hover { background: var(--teal-800); color: var(--white); }
+  .nav-link:hover .icon { color: #e9f2ef; }
+  .nav-link[aria-current="page"] {
+    background: var(--teal-600); color: var(--white); border-left-color: var(--red);
+  }
+  .nav-link[aria-current="page"] .icon { color: var(--white); }
+  .nav-count {
+    margin-left: auto; font-family: var(--mono); font-size: 11.5px;
+    color: #a9c2bc; font-variant-numeric: tabular-nums;
+  }
+  .nav-link[aria-current="page"] .nav-count { color: #e9f2ef; }
+  .sidebar-foot { margin-top: auto; padding: 24px 8px 0; }
+  .foot-rule { width: 24px; height: 2px; background: var(--red); margin-bottom: 14px; }
+  .foot-title { margin: 0 0 4px; font-size: 12.5px; font-weight: 500; color: #e9f2ef; }
+  .foot-text { margin: 0 0 10px; font-size: 11.5px; line-height: 1.55; color: #aec7c1; }
+  .foot-meta { margin: 0; font-family: var(--mono); font-size: 11px; color: #a9c2bc; }
+
+  .main-col { min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    min-height: 56px; padding: 8px 36px;
+    border-bottom: 1px solid var(--line); background: var(--white);
+  }
+  .crumbs { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .crumb-root { color: var(--ink-2); }
+  .crumb-sep { color: var(--faint); }
+  #crumb-current { color: var(--ink); }
+  .topbar-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+  .demo-tag {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 4px;
+    font-size: 11.5px; line-height: 1.35; color: var(--ink-2); white-space: nowrap;
+  }
+  .demo-mark { width: 6px; height: 6px; background: var(--red); flex: none; }
+  .snapshot { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+  .main { flex: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 36px 48px; }
+  .main:focus-visible { outline: 2px solid var(--teal-700); outline-offset: -2px; }
+  .view { outline: none; }
+  .page-foot { max-width: 1320px; width: 100%; margin: 0 auto; padding: 0 36px 28px; color: var(--faint); font-size: 11.5px; line-height: 1.5; }
+
+  /* Заголовок страницы */
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+  .eyebrow { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .eyebrow .tick { width: 20px; height: 2px; background: var(--red); flex: none; }
+  h1 { margin: 0; font-size: clamp(30px, 3.2vw, 36px); line-height: 1.12; letter-spacing: -0.025em; font-weight: 600; color: var(--ink); }
+  .lead { margin: 8px 0 0; max-width: 68ch; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
+
+  /* Кнопки, ссылки, чипы */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 38px; padding: 8px 14px;
+    border: 1px solid transparent; border-radius: var(--radius-control);
+    font-size: 13px; font-weight: 500; line-height: 1.25; text-decoration: none;
+    cursor: pointer; white-space: nowrap;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+  .btn-primary { background: var(--teal-700); border-color: var(--teal-700); color: var(--white); }
+  .btn-primary:hover { background: var(--teal-800); border-color: var(--teal-800); color: var(--white); }
+  .btn-primary:active { background: var(--teal-900); border-color: var(--teal-900); }
+  .btn-secondary { background: var(--white); border-color: var(--line-strong); color: var(--ink); }
+  .btn-secondary:hover { background: var(--surface); border-color: #aab8b3; color: var(--ink); }
+  .btn-secondary:active { background: var(--teal-050); }
+  .btn-full { width: 100%; }
+  .text-link { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--teal-700); text-decoration: none; }
+  .text-link:hover { text-decoration: underline; color: var(--teal-900); }
+  .text-link .icon { color: currentColor; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 32px; padding: 4px 10px;
+    background: var(--white); border: 1px solid var(--line); border-radius: 6px;
+    color: var(--ink-2); font-size: 12px; line-height: 1.3; cursor: pointer; white-space: nowrap;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .chip:hover { background: var(--surface); border-color: var(--line-strong); }
+  .chip .n { font-family: var(--mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed="true"] { background: var(--teal-700); border-color: var(--teal-700); color: var(--white); }
+  .chip[aria-pressed="true"] .n { color: #dbeae6; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 12px; }
+  .toolbar-note { margin: 0; font-size: 11.5px; color: var(--muted); }
+
+  /* Сводка */
+  .stats {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;
+    background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-panel); overflow: hidden;
+  }
+  .stats--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat { display: flex; flex-direction: column; gap: 2px; min-height: 96px; padding: 16px 20px; background: var(--white); }
+  .stat-label { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .stat-value { font-size: 30px; line-height: 1.2; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .stat-note { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 32px 0 12px; }
+  .section-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .section-note { margin: 0; font-size: 12px; color: var(--muted); }
+
+  /* Состояния */
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.4; color: var(--ink-2); white-space: nowrap; }
+  .state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .state--ok { color: var(--teal-700); }
+  .state--muted { color: var(--muted); }
+  .state--warn { color: var(--red); }
+  .state--pending { color: var(--red); }
+  .state--pending::before { background: transparent; border: 1.5px solid currentColor; box-sizing: border-box; }
+  .state--progress { color: var(--teal-700); }
+  .state--progress::before { background: transparent; border: 1.5px solid currentColor; box-sizing: border-box; }
+  .raw { font-family: var(--mono); font-size: 11px; line-height: 1.45; color: var(--faint); font-weight: 400; }
+  .sub { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.5; color: var(--muted); font-weight: 400; }
+  .hash { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); background: var(--surface); border-radius: 4px; padding: 2px 4px; white-space: nowrap; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .nowrap { white-space: nowrap; }
+
+  /* Карточки аудиторий */
+  .room-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .room-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+  .room-card:hover { border-color: var(--line-strong); }
+  .room-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .room-no { font-family: var(--mono); font-size: 30px; font-weight: 500; line-height: 1; letter-spacing: -0.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .room-name { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+  .room-desc { margin: -6px 0 0; font-size: 12.5px; color: var(--ink-2); }
+  .room-facts { display: grid; gap: 8px; margin: 4px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .room-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .room-facts dt { font-size: 11.5px; color: var(--muted); }
+  .room-facts dd { margin: 0; font-size: 12.5px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .room-lease { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 10px; border-left: 2px solid var(--teal-700); border-radius: 0 4px 4px 0; background: var(--surface); font-size: 12px; color: var(--ink-2); }
+  .room-lease strong { font-weight: 500; color: var(--ink); }
+  .room-card .text-link { margin-top: auto; padding-top: 4px; align-self: flex-start; }
+
+  /* Требует внимания */
+  .attention { margin-top: 32px; padding: 20px 20px 8px; background: var(--white); border: 1px solid var(--line); border-left: 2px solid var(--red); border-radius: 4px var(--radius-panel) var(--radius-panel) 4px; }
+  .attention-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  .attention-head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .attention-head .n { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .attention-list { list-style: none; margin: 0; padding: 0; }
+  .attention-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--line); }
+  .attention-list .mark { display: block; width: 10px; height: 2px; background: var(--red); margin-top: 9px; }
+  .attention-list p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+  .attention-list strong { font-weight: 500; color: var(--ink); }
+  .attention-list .att-meta { margin-top: 2px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .attention-list .text-link { font-size: 12px; }
+
+  /* Заметки */
+  .note { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); border-left: 2px solid var(--red); border-radius: 4px var(--radius-panel) var(--radius-panel) 4px; }
+  .note-icon { color: var(--red); margin-top: 2px; }
+  .note p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+  .note p + p { margin-top: 4px; }
+  .note-title { font-size: 13.5px !important; font-weight: 600; color: var(--ink) !important; }
+  .note code { font-family: var(--mono); font-size: 12px; }
+
+  /* Панели и таблицы */
+  .panel { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 20px; }
+  .panel--table { padding: 4px 20px 8px; }
+  .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .panel-head h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+  .panel-sub { margin: 3px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+  .panel-sub code, .panel-footnote code { font-family: var(--mono); font-size: 11px; }
+  .panel-footnote { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+  .table-wrap { overflow-x: auto; }
+  table.table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
+  .table th { padding: 10px 12px; text-align: left; font-size: 11.5px; font-weight: 500; line-height: 1.4; color: var(--muted); white-space: nowrap; border-bottom: 1px solid var(--line-strong); background: var(--white); }
+  .table td { padding: 12px; vertical-align: top; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+  .table tbody tr:last-child td { border-bottom: 0; }
+  .table tbody tr:hover td { background: #fafcfb; }
+  .table th:first-child, .table td:first-child { padding-left: 8px; }
+  .table th:last-child, .table td:last-child { padding-right: 8px; }
+  .table .name { display: block; font-weight: 500; color: var(--ink); }
+  .table .sub { margin-top: 2px; }
+  .route { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .route-arrow { color: var(--faint); }
+  .transport { display: inline-block; padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 4px; font-family: var(--mono); font-size: 10.5px; line-height: 1.4; color: var(--ink-2); background: var(--white); }
+  .bar { display: block; width: 100%; height: 4px; margin-top: 6px; border-radius: 2px; background: #e7eeeb; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--teal-700); }
+  .bar--state { width: 104px; }
+  .state-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pct { font-family: var(--mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .file-state { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+  .file-state .bar { width: 104px; }
+  .fail-code { display: block; margin-top: 3px; font-family: var(--mono); font-size: 11px; color: var(--red); line-height: 1.4; }
+
+  /* Команды */
+  .cmd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+  .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+  .batch-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0 0 20px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .batch-meta > div { min-width: 0; }
+  .batch-meta dt { margin: 0 0 3px; font-size: 11px; color: var(--muted); }
+  .batch-meta dd { margin: 0; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .subhead { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: normal; }
+  .cmd-list { list-style: none; margin: 0; padding: 0; }
+  .cmd-row { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(112px, 0.7fr); gap: 8px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .cmd-row:last-child { padding-bottom: 0; }
+  .cmd-main { min-width: 0; }
+  .cmd-id { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .cmd-target { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink); }
+  .cmd-state { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+  .cmd-progress { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .cmd-progress .bar { margin-top: 0; flex: 1; min-width: 36px; }
+  .cmd-error { font-family: var(--mono); font-size: 11px; color: var(--red); line-height: 1.45; }
+  .cmd-progress--empty { justify-content: flex-end; }
+
+  .timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+  .timeline::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 1px; background: var(--line-strong); }
+  .timeline li { position: relative; padding: 0 0 16px 24px; }
+  .timeline li:last-child { padding-bottom: 0; }
+  .timeline li::before { content: ""; position: absolute; left: 1px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--white); border: 1.5px solid var(--line-strong); box-sizing: border-box; }
+  .timeline li:last-child::before { background: var(--teal-700); border-color: var(--teal-700); }
+  .tl-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .tl-time { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .tl-state { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+  .tl-text { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+
+  /* Форма */
+  .cmd-form { display: flex; flex-direction: column; gap: 0; }
+  .form-head { margin-bottom: 14px; }
+  .form-head h2 { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+  .form-head p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+  .field { display: flex; flex-direction: column; gap: 5px; margin: 0 0 12px; min-width: 0; }
+  .field > label, .field > legend { padding: 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+  .field input[type="text"], .field input[type="number"], .field select, .field textarea {
+    width: 100%; min-height: 38px; padding: 8px 10px;
+    background: var(--white); color: var(--ink);
+    border: 1px solid var(--line-strong); border-radius: var(--radius-control);
+    font-size: 13px; line-height: 1.4;
+    transition: border-color 120ms ease;
+  }
+  .field input:hover, .field select:hover, .field textarea:hover { border-color: #a8b6b1; }
+  .field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline: 2px solid var(--teal-900); outline-offset: 1px; border-color: var(--teal-700); }
+  .field textarea { font-family: var(--mono); font-size: 12px; line-height: 1.5; min-height: 70px; resize: vertical; }
+  .field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  fieldset.field { border: 0; padding: 0; margin-left: 0; margin-right: 0; min-width: 0; }
+  .radio-set { display: flex; gap: 8px; flex-wrap: wrap; }
+  .radio { display: flex; align-items: center; gap: 7px; flex: 1; min-height: 38px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+  .radio input { width: 15px; height: 15px; margin: 0; accent-color: var(--teal-700); flex: none; }
+  .radio small { font-size: 11px; color: var(--muted); }
+  .radio:has(input:checked) { border-color: var(--teal-700); background: var(--teal-050); }
+  .form-note { margin: 12px 0 0; padding: 8px 10px; border-left: 2px solid var(--teal-700); border-radius: 0 4px 4px 0; background: var(--teal-050); font-size: 12px; line-height: 1.5; color: var(--ink); }
+  .form-hint { margin: 10px 0 0; font-size: 11px; line-height: 1.55; color: var(--muted); }
+
+  /* Политики */
+  .policy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .policy-card { display: flex; flex-direction: column; gap: 10px; padding: 20px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+  .policy-card:hover { border-color: var(--line-strong); }
+  .policy-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .type-tag { display: inline-block; padding: 2px 6px; border: 1px solid #d5e4e0; border-radius: 4px; background: var(--teal-050); color: var(--teal-800); font-family: var(--mono); font-size: 11px; line-height: 1.45; }
+  .rev { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .policy-card h3 { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+  .policy-desc { margin: -4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+  .code-block { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2); font-family: var(--mono); font-size: 11px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .policy-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+  .policy-flag { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--red); }
+  .policy-flag::before { content: ""; width: 12px; height: 2px; background: var(--red); flex: none; }
+  .assign-list { list-style: none; margin: 2px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-2); }
+  .assign-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .assign-list .mono { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .policy-panel-foot { margin-top: 20px; }
+
+  /* Файлы */
+  .footnote { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-left: 2px solid var(--teal-700); border-radius: 4px var(--radius-panel) var(--radius-panel) 4px; background: var(--white); }
+  .footnote p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+  .footnote code { font-family: var(--mono); font-size: 11.5px; }
+
+  /* Журнал */
+  .journal-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.85fr); gap: 16px; align-items: start; }
+  .journal-grid .panel { padding: 20px; }
+  .chips--panel { margin-bottom: 12px; }
+  .event-tag { display: inline-block; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .event-list { list-style: none; margin: 0; padding: 0; }
+  .event { position: relative; padding: 12px 0 12px 16px; border-top: 1px solid var(--line); }
+  .event:first-child { border-top: 0; padding-top: 4px; }
+  .event::before { content: ""; position: absolute; left: 0; top: 18px; width: 2px; height: 14px; background: var(--teal-700); }
+  .event:first-child::before { top: 10px; }
+  .event--warn::before { background: var(--red); }
+  .event-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .event-top time { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .event-kind { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .event-kind code { font-family: var(--mono); font-size: 11.5px; color: var(--ink); overflow-wrap: anywhere; }
+  .sev { font-family: var(--mono); font-size: 10.5px; line-height: 1.4; color: var(--muted); }
+  .sev--warn { color: var(--red); }
+  .event p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+  .actor-name { display: block; font-size: 12.5px; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+  .actor-role { display: block; margin-top: 1px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .audit-action { font-family: var(--mono); font-size: 11.5px; color: var(--ink); overflow-wrap: anywhere; }
+  .audit-object { font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .audit-object .mono { font-size: 11.5px; }
+  .audit-result { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .audit-result--fail { color: var(--red); }
+  .table td.audit-result-cell { white-space: normal; }
+
+  /* Адаптивность */
+  @media (max-width: 1100px) {
+    .main { padding: 24px 24px 40px; }
+    .topbar { padding-left: 24px; padding-right: 24px; }
+    .page-foot { padding-left: 24px; padding-right: 24px; }
+    .cmd-grid { grid-template-columns: minmax(0, 1fr); }
+    .form-panel { max-width: none; }
+    .cmd-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+    .cmd-form .form-head, .cmd-form .form-note, .cmd-form .form-hint, .cmd-form .btn-full { grid-column: 1 / -1; }
+    .cmd-form .field-row { grid-column: 1 / -1; }
+    .cmd-form .form-head { margin-bottom: 12px; }
+    .cmd-form .btn-full { margin-top: 4px; }
+  }
+
+  @media (max-width: 960px) {
+    .app { display: block; }
+    .sidebar { position: static; height: auto; overflow: visible; padding: 16px 16px 0; }
+    .brand { margin-bottom: 12px; padding: 0 4px; }
+    .nav { flex-direction: row; align-items: stretch; gap: 4px; overflow-x: auto; padding: 0 0 2px; scrollbar-width: thin; }
+    .nav-group { display: flex; align-items: center; gap: 4px; flex: none; }
+    .nav-group + .nav-group { margin-top: 0; }
+    .nav-label { display: none; }
+    .nav-link { min-height: 40px; padding: 8px 10px; border-left: 0; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; white-space: nowrap; }
+    .nav-link + .nav-link { margin-top: 0; }
+    .nav-link[aria-current="page"] { border-left-color: transparent; border-bottom-color: var(--red); }
+    .nav-link .nav-count { margin-left: 2px; }
+    .sidebar-foot { display: none; }
+    .topbar { padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; gap: 8px 16px; }
+    .main { padding-top: 24px; }
+  }
+
+  @media (max-width: 860px) {
+    .room-grid { grid-template-columns: minmax(0, 1fr); }
+    .room-card { max-width: none; }
+    .two-col { grid-template-columns: minmax(0, 1fr); }
+    .journal-grid { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .page-head { flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+    .head-actions { flex: initial; }
+    .cmd-form { display: flex; }
+    .policy-grid { grid-template-columns: minmax(0, 1fr); }
+    .table--stack { border-collapse: separate; --stack-pad: 108px; }
+    .table--stack thead { display: none; }
+    .table--stack, .table--stack tbody, .table--stack tr, .table--stack td { display: block; width: 100%; }
+    .table--stack tr { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+    .table--stack tbody tr:first-child { margin-top: 4px; }
+    .table--stack tbody tr:last-child { margin-bottom: 4px; }
+    .table--stack td { position: relative; padding: 6px 0 6px var(--stack-pad); border: 0; min-height: 30px; }
+    .table--stack td::before { content: attr(data-label); position: absolute; left: 0; top: 8px; width: 96px; font-size: 11px; line-height: 1.45; color: var(--muted); font-weight: 400; }
+    .table--stack tbody tr:hover td { background: transparent; }
+    .table--stack th:first-child, .table--stack td:first-child, .table--stack th:last-child, .table--stack td:last-child { padding-left: var(--stack-pad); padding-right: 0; }
+    .panel--table { padding: 8px 16px 12px; }
+    .panel--table .table-wrap { overflow: visible; }
+    .file-state .bar { width: 88px; }
+  }
+
+  @media (max-width: 640px) {
+    .topbar { padding-left: 16px; padding-right: 16px; }
+    .main { padding: 20px 16px 32px; }
+    .page-foot { padding: 0 16px 24px; }
+    .sidebar { padding-left: 12px; padding-right: 12px; }
+    .snapshot { display: none; }
+    .page-head { margin-bottom: 20px; }
+    .page-head .head-actions { width: 100%; }
+    .page-head .head-actions .btn { flex: 1; }
+    h1 { font-size: 30px; }
+    .lead { font-size: 13.5px; }
+    .stat { min-height: 88px; padding: 12px 16px; }
+    .stat-value { font-size: 26px; }
+    .stat-note { font-size: 11px; }
+    .panel { padding: 16px; }
+    .panel--table { padding: 6px 12px 10px; }
+    .journal-grid .panel { padding: 16px; }
+    .room-card { padding: 16px; }
+    .attention { padding: 16px 16px 6px; }
+    .attention-list li { grid-template-columns: 14px minmax(0, 1fr); gap: 10px; }
+    .attention-list .text-link { grid-column: 2; margin-top: -2px; }
+    .note { padding: 12px 14px; gap: 10px; }
+    .batch-meta { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .cmd-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+    .cmd-progress { grid-column: 1 / -1; max-width: 220px; }
+    .cmd-progress--empty { display: none; }
+    .cmd-form { display: flex; }
+    .field-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .panel-head { flex-wrap: wrap; gap: 8px 16px; }
+    .table--stack { --stack-pad: 100px; }
+    .table--stack td::before { width: 88px; }
+    .event { padding-left: 14px; }
+    .event-kind { gap: 6px; }
+    .break-sm { display: block; }
+    .nav-link { min-height: 44px; }
+    .btn { min-height: 44px; }
+    .chip { min-height: 40px; padding-left: 12px; padding-right: 12px; }
+    .radio { min-height: 44px; }
+    .field input[type="text"], .field input[type="number"], .field select { min-height: 44px; }
+  }
+
+  @media (max-width: 380px) {
+    .brand-title { font-size: 14px; }
+    .nav-link { font-size: 13px; gap: 8px; padding-left: 8px; padding-right: 8px; }
+    .stat-value { font-size: 24px; }
+    .stat { padding: 12px; }
+    .table--stack { --stack-pad: 92px; }
+    .table--stack td::before { width: 82px; font-size: 10.5px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Перейти к содержимому</a>
+
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-room" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-command" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+  <symbol id="i-policy" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.9 8.2 7 10 4.1-1.8 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 24 24"><path d="M6 4h11a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2V4Z"/><path d="M6 17a2 2 0 0 1 2-2h11"/><path d="M10 8h5M10 11h3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3 20h18L12 4Z"/><path d="M12 10v4M12 17h.01"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar" aria-label="Боковая навигация">
+    <a class="brand" href="#classrooms" aria-label="Classroom Server — на главную макета">
+      <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-room"></use></svg></span>
+      <span class="brand-text">
+        <span class="brand-title">Classroom Server</span>
+        <span class="brand-sub">локальный сервер кабинета</span>
+      </span>
+    </a>
+
+    <nav class="nav" aria-label="Разделы">
+      <div class="nav-group">
+        <p class="nav-label">Контур</p>
+        <a class="nav-link" href="#classrooms" data-nav="classrooms" aria-current="page">
+          <svg class="icon" aria-hidden="true"><use href="#i-room"></use></svg><span>Аудитории</span><span class="nav-count">3</span>
+        </a>
+        <a class="nav-link" href="#workstations" data-nav="workstations">
+          <svg class="icon" aria-hidden="true"><use href="#i-pc"></use></svg><span>ПК</span><span class="nav-count">9</span>
+        </a>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Управление</p>
+        <a class="nav-link" href="#commands" data-nav="commands">
+          <svg class="icon" aria-hidden="true"><use href="#i-command"></use></svg><span>Команды</span><span class="nav-count">2</span>
+        </a>
+        <a class="nav-link" href="#policies" data-nav="policies">
+          <svg class="icon" aria-hidden="true"><use href="#i-policy"></use></svg><span>Политики</span><span class="nav-count">3</span>
+        </a>
+        <a class="nav-link" href="#files" data-nav="files">
+          <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span>Файлы</span><span class="nav-count">5</span>
+        </a>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Наблюдение</p>
+        <a class="nav-link" href="#journal" data-nav="journal">
+          <svg class="icon" aria-hidden="true"><use href="#i-journal"></use></svg><span>Журнал</span>
+        </a>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="foot-rule" aria-hidden="true"></div>
+      <p class="foot-title">Макет интерфейса</p>
+      <p class="foot-text">Данные примера. К серверу не подключён, запросы не отправляются.</p>
+      <p class="foot-meta">протокол 1.0 · WSS /ws</p>
+    </div>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <p class="crumbs"><span class="crumb-root">Classroom Server</span><span class="crumb-sep" aria-hidden="true">/</span><span id="crumb-current">Аудитории</span></p>
+      <div class="topbar-meta">
+        <span class="demo-tag"><span class="demo-mark" aria-hidden="true"></span>Макет · данные примера</span>
+        <span class="snapshot">22 дек 2026, 19:42</span>
+      </div>
+    </header>
+
+    <main class="main" id="main" tabindex="-1">
+
+      <!-- АУДИТОРИИ -->
+      <section class="view" id="view-classrooms" data-view="classrooms" aria-labelledby="h-classrooms">
+        <header class="page-head">
+          <div>
+            <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Реестр</p>
+            <h1 id="h-classrooms">Аудитории</h1>
+            <p class="lead">Кабинеты, закреплённые ПК и текущие сеансы управления. Срез на 22 декабря 2026, 19:42.</p>
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-secondary" href="#workstations">Все ПК</a>
+            <a class="btn btn-primary" href="#commands">Новая команда</a>
+          </div>
+        </header>
+
+        <div class="stats" role="list" aria-label="Сводка по аудиториям">
+          <div class="stat" role="listitem"><span class="stat-label">Аудитории</span><span class="stat-value">3</span><span class="stat-note">в реестре</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">ПК в реестре</span><span class="stat-value">9</span><span class="stat-note">8 активных · 1 ожидает</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">В сети</span><span class="stat-value">6</span><span class="stat-note">из 9 зарегистрированных</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Активные аренды</span><span class="stat-value">1</span><span class="stat-note">аудитория 204 · до 19:48</span></div>
+        </div>
+
+        <div class="section-head">
+          <h2>Реестр кабинетов</h2>
+          <p class="section-note">ПК в аудитории — по полю classroomId; аренда — по активному сеансу преподавателя.</p>
+        </div>
+
+        <div class="room-grid">
+          <article class="room-card" aria-labelledby="room-204">
+            <div class="room-head">
+              <span class="room-no">204</span>
+              <span class="state state--ok">аренда</span>
+            </div>
+            <h3 class="room-name" id="room-204">Информатика</h3>
+            <p class="room-desc">4 ПК · 3 в сети · 1 не в сети</p>
+            <dl class="room-facts">
+              <div><dt>layout</dt><dd>1200 × 800</dd></div>
+              <div><dt>версия</dt><dd>3</dd></div>
+              <div><dt>обновлена</dt><dd>22 дек, 18:40</dd></div>
+            </dl>
+            <div class="room-lease"><span><strong>Преподаватель</strong> · сеанс управления</span><span class="nowrap">до 19:48</span></div>
+            <a class="text-link" href="#workstations">ПК аудитории <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+          </article>
+
+          <article class="room-card" aria-labelledby="room-208">
+            <div class="room-head">
+              <span class="room-no">208</span>
+              <span class="state state--muted">свободна</span>
+            </div>
+            <h3 class="room-name" id="room-208">Робототехника</h3>
+            <p class="room-desc">3 ПК · 3 в сети</p>
+            <dl class="room-facts">
+              <div><dt>layout</dt><dd>1400 × 900</dd></div>
+              <div><dt>версия</dt><dd>1</dd></div>
+              <div><dt>обновлена</dt><dd>19 дек, 10:15</dd></div>
+            </dl>
+            <a class="text-link" href="#workstations">ПК аудитории <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+          </article>
+
+          <article class="room-card" aria-labelledby="room-211">
+            <div class="room-head">
+              <span class="room-no">211</span>
+              <span class="state state--muted">свободна</span>
+            </div>
+            <h3 class="room-name" id="room-211">Медиа</h3>
+            <p class="room-desc">1 ПК · не в сети</p>
+            <dl class="room-facts">
+              <div><dt>layout</dt><dd>1000 × 700</dd></div>
+              <div><dt>версия</dt><dd>2</dd></div>
+              <div><dt>обновлена</dt><dd>18 дек, 15:05</dd></div>
+            </dl>
+            <a class="text-link" href="#workstations">ПК аудитории <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+          </article>
+        </div>
+
+        <div class="attention" aria-labelledby="attention-title">
+          <div class="attention-head">
+            <h2 id="attention-title">Требует внимания</h2>
+            <span class="n">3</span>
+          </div>
+          <ul class="attention-list">
+            <li>
+              <span class="mark" aria-hidden="true"></span>
+              <div>
+                <p><strong>К-211-01 не отвечает</strong> на heartbeat с 19:37:06. Аудитория 211.</p>
+                <p class="att-meta">workstation.unresponsive · availability: unresponsive</p>
+              </div>
+              <a class="text-link" href="#workstations">ПК <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+            </li>
+            <li>
+              <span class="mark" aria-hidden="true"></span>
+              <div>
+                <p><strong>К-204-04: политика exam-mode расходится с желаемой.</strong> Отчёт 19:41:20, статус drift.</p>
+                <p class="att-meta">policy.report · desiredHash 7697…9569 · reportedHash a607…2600</p>
+              </div>
+              <a class="text-link" href="#policies">Политики <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+            </li>
+            <li>
+              <span class="mark" aria-hidden="true"></span>
+              <div>
+                <p><strong>К-211-02 ожидает подтверждения</strong> с 19:25:40. Регистрация без ключа, аудитория не назначена.</p>
+                <p class="att-meta">registrationStatus: pending · registrationMethod: admin_approval</p>
+              </div>
+              <a class="text-link" href="#workstations">ПК <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ПК -->
+      <section class="view" id="view-workstations" data-view="workstations" aria-labelledby="h-workstations" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Контур</p>
+            <h1 id="h-workstations">ПК</h1>
+            <p class="lead">Реестр рабочих станций, состояние соединения и допуск к работе. Availability приходит с WS; последний контакт — по heartbeat.</p>
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-secondary" href="#journal">Открыть журнал</a>
+          </div>
+        </header>
+
+        <div class="stats" role="list" aria-label="Сводка по ПК">
+          <div class="stat" role="listitem"><span class="stat-label">В реестре</span><span class="stat-value">9</span><span class="stat-note">активных 8 · ожидает 1</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">В сети</span><span class="stat-value">6</span><span class="stat-note">есть WS-соединение</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Без связи</span><span class="stat-value">2</span><span class="stat-note">не в сети 1 · не отвечает 1</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Ожидают одобрения</span><span class="stat-value">1</span><span class="stat-note">registrationStatus: pending</span></div>
+        </div>
+
+        <div class="note" role="note">
+          <span class="note-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></span>
+          <div>
+            <p class="note-title">К-211-02 ожидает подтверждения</p>
+            <p>Регистрация без ключа в 19:25:40. ПК не назначен аудитории. До <code>approve</code> по WS доступны только <code>heartbeat</code> и <code>client.hello</code>.</p>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="chips" role="group" aria-label="Фильтр ПК по состоянию">
+            <button class="chip" type="button" data-pc-filter="all" aria-pressed="true">Все <span class="n">9</span></button>
+            <button class="chip" type="button" data-pc-filter="online" aria-pressed="false">В сети <span class="n">6</span></button>
+            <button class="chip" type="button" data-pc-filter="offline" aria-pressed="false">Не в сети <span class="n">1</span></button>
+            <button class="chip" type="button" data-pc-filter="unresponsive" aria-pressed="false">Не отвечают <span class="n">1</span></button>
+            <button class="chip" type="button" data-pc-filter="pending" aria-pressed="false">Ожидают <span class="n">1</span></button>
+          </div>
+          <p class="toolbar-note" id="pc-count" aria-live="polite">Показано 9 из 9</p>
+        </div>
+
+        <div class="panel panel--table">
+          <div class="table-wrap">
+            <table class="table table--stack" id="pc-table" aria-label="Реестр ПК">
+              <thead>
+                <tr><th>ПК</th><th>Аудитория</th><th>Связь</th><th>Регистрация</th><th>Клиент</th><th>Последний контакт</th></tr>
+              </thead>
+              <tbody>
+                <tr data-state="online">
+                  <td data-label="ПК"><span class="name">ПК преподавателя</span><span class="sub mono">pc-204-01 · 192.168.10.21</span></td>
+                  <td data-label="Аудитория">204 · Информатика</td>
+                  <td data-label="Связь"><span class="state state--ok">в сети <span class="raw">online</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.4.0 · Windows 11 23H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:41:58</time></td>
+                </tr>
+                <tr data-state="online">
+                  <td data-label="ПК"><span class="name">Ученик 1</span><span class="sub mono">pc-204-02 · 192.168.10.22</span></td>
+                  <td data-label="Аудитория">204 · Информатика</td>
+                  <td data-label="Связь"><span class="state state--ok">в сети <span class="raw">online</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.4.0 · Windows 11 23H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:41:55</time></td>
+                </tr>
+                <tr data-state="offline">
+                  <td data-label="ПК"><span class="name">Ученик 2</span><span class="sub mono">pc-204-03 · 192.168.10.23</span></td>
+                  <td data-label="Аудитория">204 · Информатика</td>
+                  <td data-label="Связь"><span class="state state--muted">не в сети <span class="raw">offline</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.4.0 · Windows 11 23H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:12:10</time></td>
+                </tr>
+                <tr data-state="online">
+                  <td data-label="ПК"><span class="name">Ученик 3</span><span class="sub mono">pc-204-04 · 192.168.10.24</span></td>
+                  <td data-label="Аудитория">204 · Информатика</td>
+                  <td data-label="Связь"><span class="state state--ok">в сети <span class="raw">online</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.4.0 · Windows 11 23H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:41:57</time></td>
+                </tr>
+                <tr data-state="online">
+                  <td data-label="ПК"><span class="name">Стенд 1</span><span class="sub mono">pc-208-01 · 192.168.10.31</span></td>
+                  <td data-label="Аудитория">208 · Робототехника</td>
+                  <td data-label="Связь"><span class="state state--ok">в сети <span class="raw">online</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.3.2 · Windows 11 23H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:41:50</time></td>
+                </tr>
+                <tr data-state="online">
+                  <td data-label="ПК"><span class="name">Стенд 2</span><span class="sub mono">pc-208-02 · 192.168.10.32</span></td>
+                  <td data-label="Аудитория">208 · Робототехника</td>
+                  <td data-label="Связь"><span class="state state--ok">в сети <span class="raw">online</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.3.2 · Windows 11 23H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:41:53</time></td>
+                </tr>
+                <tr data-state="online">
+                  <td data-label="ПК"><span class="name">Стенд 3</span><span class="sub mono">pc-208-03 · 192.168.10.33</span></td>
+                  <td data-label="Аудитория">208 · Робототехника</td>
+                  <td data-label="Связь"><span class="state state--ok">в сети <span class="raw">online</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.3.2 · Windows 11 23H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:41:51</time></td>
+                </tr>
+                <tr data-state="unresponsive">
+                  <td data-label="ПК"><span class="name">Монтаж</span><span class="sub mono">pc-211-01 · 192.168.10.41</span></td>
+                  <td data-label="Аудитория">211 · Медиа</td>
+                  <td data-label="Связь"><span class="state state--warn">не отвечает <span class="raw">unresponsive</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">active</code></td>
+                  <td data-label="Клиент">1.4.0 · Windows 10 22H2</td>
+                  <td data-label="Последний контакт"><time class="mono">19:37:06</time></td>
+                </tr>
+                <tr data-state="pending">
+                  <td data-label="ПК"><span class="name">Новый ПК</span><span class="sub mono">pc-211-02 · 192.168.10.42</span></td>
+                  <td data-label="Аудитория"><span class="muted">не назначена</span></td>
+                  <td data-label="Связь"><span class="state state--pending">ожидает подтверждения <span class="raw">offline</span></span></td>
+                  <td data-label="Регистрация"><code class="mono">pending</code></td>
+                  <td data-label="Клиент"><span class="muted">нет данных</span></td>
+                  <td data-label="Последний контакт"><time class="mono">19:25:40</time></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- КОМАНДЫ -->
+      <section class="view" id="view-commands" data-view="commands" aria-labelledby="h-commands" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Управление</p>
+            <h1 id="h-commands">Команды</h1>
+            <p class="lead">Группы команд, доставка и состояние выполнения. Статусы соответствуют конечному автомату протокола; повтор — только вручную.</p>
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-secondary" href="#journal">Журнал</a>
+          </div>
+        </header>
+
+        <div class="cmd-grid">
+          <section class="panel" aria-labelledby="batch-ping-title">
+            <div class="panel-head">
+              <div>
+                <p class="panel-sub">Группа <code>b_ping</code> · <code>kind: command</code></p>
+                <h2 id="batch-ping-title">Проверка связи</h2>
+              </div>
+              <span class="state state--warn">частично <span class="raw">partial</span></span>
+            </div>
+            <dl class="batch-meta">
+              <div><dt>Команда</dt><dd><code class="mono">test.ping</code></dd></div>
+              <div><dt>Режим</dt><dd><code class="mono">immediate</code></dd></div>
+              <div><dt>Получатели</dt><dd>Аудитория 204 · 4 ПК</dd></div>
+              <div><dt>TTL</dt><dd>60 с</dd></div>
+              <div><dt>Idempotency-Key</dt><dd><code class="mono">ping-204-20261222-1938</code></dd></div>
+              <div><dt>Создана → завершена</dt><dd><time class="mono">19:38:04.112 → 19:38:04.486</time></dd></div>
+            </dl>
+
+            <h3 class="subhead">Команды группы</h3>
+            <ul class="cmd-list">
+              <li class="cmd-row">
+                <div class="cmd-main"><span class="cmd-id">c_204_01</span><span class="cmd-target">pc-204-01 · ПК преподавателя</span></div>
+                <div class="cmd-state"><span class="state state--ok">выполнено</span><span class="raw">succeeded</span></div>
+                <div class="cmd-progress" aria-label="Прогресс 100 процентов"><span class="bar" aria-hidden="true"><span style="width:100%"></span></span><span class="pct">100%</span></div>
+              </li>
+              <li class="cmd-row">
+                <div class="cmd-main"><span class="cmd-id">c_204_02</span><span class="cmd-target">pc-204-02 · Ученик 1</span></div>
+                <div class="cmd-state"><span class="state state--ok">выполнено</span><span class="raw">succeeded</span></div>
+                <div class="cmd-progress" aria-label="Прогресс 100 процентов"><span class="bar" aria-hidden="true"><span style="width:100%"></span></span><span class="pct">100%</span></div>
+              </li>
+              <li class="cmd-row">
+                <div class="cmd-main"><span class="cmd-id">c_204_04</span><span class="cmd-target">pc-204-04 · Ученик 3</span></div>
+                <div class="cmd-state"><span class="state state--ok">выполнено</span><span class="raw">succeeded</span></div>
+                <div class="cmd-progress" aria-label="Прогресс 100 процентов"><span class="bar" aria-hidden="true"><span style="width:100%"></span></span><span class="pct">100%</span></div>
+              </li>
+              <li class="cmd-row">
+                <div class="cmd-main"><span class="cmd-id">c_204_03</span><span class="cmd-target">pc-204-03 · Ученик 2</span></div>
+                <div class="cmd-state"><span class="state state--warn">ошибка</span><span class="raw">failed</span><span class="cmd-error">TARGET_OFFLINE</span></div>
+                <div class="cmd-progress cmd-progress--empty" aria-hidden="true"></div>
+              </li>
+            </ul>
+          </section>
+
+          <aside class="panel form-panel" aria-labelledby="cmd-form-title">
+            <form class="cmd-form" id="command-form">
+              <div class="form-head">
+                <h2 id="cmd-form-title">Новая команда</h2>
+                <p>Поля запроса <code>POST /api/v1/commands</code>. Макетная форма, сервер не вызывается.</p>
+              </div>
+              <div class="field">
+                <label for="cmd-room">Аудитория</label>
+                <select id="cmd-room" name="classroomId">
+                  <option value="room-204">204 · Информатика</option>
+                  <option value="room-208">208 · Робототехника</option>
+                  <option value="room-211">211 · Медиа</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cmd-module">Модуль</label>
+                  <input id="cmd-module" name="module" type="text" value="test" autocomplete="off" spellcheck="false" required>
+                </div>
+                <div class="field">
+                  <label for="cmd-action">Действие</label>
+                  <input id="cmd-action" name="action" type="text" value="ping" autocomplete="off" spellcheck="false" required>
+                </div>
+              </div>
+              <fieldset class="field">
+                <legend>Режим</legend>
+                <div class="radio-set">
+                  <label class="radio"><input type="radio" name="mode" value="immediate" checked><span>immediate <small>сразу</small></span></label>
+                  <label class="radio"><input type="radio" name="mode" value="deferred"><span>deferred <small>до подключения</small></span></label>
+                </div>
+              </fieldset>
+              <div class="field">
+                <label for="cmd-params">Параметры, JSON</label>
+                <textarea id="cmd-params" name="parameters" rows="3" spellcheck="false">{"message": "hello"}</textarea>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cmd-ttl">TTL, секунд</label>
+                  <input id="cmd-ttl" name="ttlSeconds" type="number" value="60" min="1" max="2592000" step="1">
+                </div>
+                <div class="field">
+                  <label for="cmd-key">idempotencyKey</label>
+                  <input id="cmd-key" name="idempotencyKey" type="text" placeholder="auto-…" autocomplete="off" spellcheck="false">
+                </div>
+              </div>
+              <button class="btn btn-primary btn-full" type="submit">Отправить команду</button>
+              <p class="form-note" id="cmd-note" role="status" aria-live="polite" hidden>Это макет. Запрос не отправлен.</p>
+              <p class="form-hint">Форма показывает состав полей. Права, аренду, лимиты и идемпотентность проверяет сервер; при повторе ключа возвращается существующая группа.</p>
+            </form>
+          </aside>
+        </div>
+
+        <div class="two-col">
+          <section class="panel" aria-labelledby="timeline-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="timeline-title">Путь команды <code>c_204_01</code></h2>
+                <p class="panel-sub">Переходы состояний и сообщения WS</p>
+              </div>
+            </div>
+            <ol class="timeline">
+              <li>
+                <div class="tl-top"><time class="tl-time">19:38:04.112</time><span class="tl-state">queued</span></div>
+                <p class="tl-text">Команда создана. TTL 60 с, попытка 1.</p>
+              </li>
+              <li>
+                <div class="tl-top"><time class="tl-time">19:38:04.118</time><span class="tl-state">dispatched</span></div>
+                <p class="tl-text"><code>command.dispatch</code> отправлен; <code>correlationId = c_204_01</code>.</p>
+              </li>
+              <li>
+                <div class="tl-top"><time class="tl-time">19:38:04.125</time><span class="tl-state">delivered</span></div>
+                <p class="tl-text"><code>command.ack</code> → <code>command.acknowledged</code>.</p>
+              </li>
+              <li>
+                <div class="tl-top"><time class="tl-time">19:38:04.201</time><span class="tl-state">running</span></div>
+                <p class="tl-text"><code>command.progress</code>: 50. <code>startedAt</code> проставлен.</p>
+              </li>
+              <li>
+                <div class="tl-top"><time class="tl-time">19:38:04.486</time><span class="tl-state">succeeded</span></div>
+                <p class="tl-text"><code>command.result</code>: succeeded, progress 100. Группа пересчитана в partial.</p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="panel" aria-labelledby="recent-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="recent-title">Последние группы</h2>
+                <p class="panel-sub"><code>GET /api/v1/batches</code> · фрагмент</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table table--stack" aria-label="Последние группы команд">
+                <thead><tr><th>Группа</th><th>Команда</th><th>Режим</th><th>Статус</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td data-label="Группа"><span class="name">Сбор сведений</span><span class="sub mono">b_inv · 19:39:20 · 2 ПК</span></td>
+                    <td data-label="Команда"><code class="mono">inventory.collect</code></td>
+                    <td data-label="Режим"><code class="mono">deferred</code></td>
+                    <td data-label="Статус"><span class="state state--muted">в очереди <span class="raw">queued</span></span></td>
+                  </tr>
+                  <tr>
+                    <td data-label="Группа"><span class="name">Проверка связи</span><span class="sub mono">b_ping · 19:38:04 · Аудитория 204</span></td>
+                    <td data-label="Команда"><code class="mono">test.ping</code></td>
+                    <td data-label="Режим"><code class="mono">immediate</code></td>
+                    <td data-label="Статус"><span class="state state--warn">частично <span class="raw">partial</span></span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="panel-footnote">У batch b_inv команды для pc-204-03 и pc-211-01 ждут подключения: режим <code>deferred</code> не требует ПК в сети на момент создания. После <code>client.hello</code> сервер отправит <code>command.dispatch</code>.</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ПОЛИТИКИ -->
+      <section class="view" id="view-policies" data-view="policies" aria-labelledby="h-policies" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Управление</p>
+            <h1 id="h-policies">Политики</h1>
+            <p class="lead">Желаемые параметры, назначения и отчёты ПК. Сервер хранит параметры как JSON и сравнивает отчёт с desired по SHA-256; смысл параметров задаёт агент.</p>
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-secondary" href="#journal">Журнал</a>
+          </div>
+        </header>
+
+        <div class="stats" role="list" aria-label="Сводка по политикам">
+          <div class="stat" role="listitem"><span class="stat-label">Политики</span><span class="stat-value">3</span><span class="stat-note">не удалены</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Назначения</span><span class="stat-value">5</span><span class="stat-note">активных</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Применено</span><span class="stat-value">4</span><span class="stat-note">из 8 состояний на ПК</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Требуют внимания</span><span class="stat-value">4</span><span class="stat-note">drift 1 · conflict 1 · pending 2</span></div>
+        </div>
+
+        <div class="note" role="note">
+          <span class="note-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></span>
+          <div>
+            <p class="note-title">Конфликт в аудитории 208 · тип exam-mode</p>
+            <p>Две политики с приоритетом 10 задают разные параметры: <code>p_exam</code> и <code>p_exam_old</code>. Состояние — <code>conflict</code>, <code>desiredHash</code> пуст. В этом состоянии ПК получает <code>policy.desired</code> с <code>conflict:true</code> и <code>desired:null</code>, а не параметры одной из политик.</p>
+          </div>
+        </div>
+
+        <div class="policy-grid">
+          <article class="policy-card" aria-labelledby="policy-exam">
+            <div class="policy-top"><span class="type-tag">exam-mode</span><span class="rev">rev 3 · schema 1</span></div>
+            <h3 id="policy-exam">Экзаменационный режим</h3>
+            <p class="policy-desc">Киоск и запрет USB на время контрольной.</p>
+            <pre class="code-block" aria-label="Параметры политики">{"allowUsb": false, "kiosk": true}</pre>
+            <div class="policy-meta"><span>id <code>p_exam</code></span><span>sha256 <code class="hash">7697…9569</code></span><span>обновлена 22 дек, 18:42</span></div>
+            <ul class="assign-list" aria-label="Назначения">
+              <li><span>Аудитория 204</span><span class="mono">priority 10</span></li>
+              <li><span>Аудитория 208</span><span class="mono">priority 10</span></li>
+            </ul>
+          </article>
+
+          <article class="policy-card" aria-labelledby="policy-old">
+            <div class="policy-top"><span class="type-tag">exam-mode</span><span class="rev">rev 1 · schema 1</span></div>
+            <h3 id="policy-old">Старый экзаменационный профиль</h3>
+            <p class="policy-desc">Профиль до 12 декабря. Оставлен для отката.</p>
+            <pre class="code-block" aria-label="Параметры политики">{"allowUsb": true, "kiosk": true}</pre>
+            <div class="policy-meta"><span>id <code>p_exam_old</code></span><span>sha256 <code class="hash">a607…2600</code></span><span>обновлена 12 дек, 09:20</span></div>
+            <p class="policy-flag">участвует в конфликте в аудитории 208</p>
+            <ul class="assign-list" aria-label="Назначения">
+              <li><span>Аудитория 208</span><span class="mono">priority 10</span></li>
+            </ul>
+          </article>
+
+          <article class="policy-card" aria-labelledby="policy-net">
+            <div class="policy-top"><span class="type-tag">network</span><span class="rev">rev 2 · schema 1</span></div>
+            <h3 id="policy-net">Сетевые ограничения</h3>
+            <p class="policy-desc">Локальный DNS и запрет выхода в интернет.</p>
+            <pre class="code-block" aria-label="Параметры политики">{"blockInternet": true, "dns": "school.local"}</pre>
+            <div class="policy-meta"><span>id <code>p_net</code></span><span>sha256 <code class="hash">2b7a…03d1</code></span><span>обновлена 20 дек, 16:05</span></div>
+            <ul class="assign-list" aria-label="Назначения">
+              <li><span>Аудитория 208</span><span class="mono">priority 0</span></li>
+              <li><span>Аудитория 211</span><span class="mono">priority 0</span></li>
+            </ul>
+          </article>
+        </div>
+
+        <section class="panel panel--table policy-panel-foot" aria-labelledby="policy-states-title">
+          <div class="panel-head" style="padding-top:16px">
+            <div>
+              <h2 id="policy-states-title">Состояния на ПК</h2>
+              <p class="panel-sub"><code>GET /api/v1/workstations/{id}/policies</code> · хэши сокращены до 4 + 4 символов</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table table--stack" aria-label="Состояния политик на ПК">
+              <thead><tr><th>ПК</th><th>Тип</th><th>Желаемое</th><th>Отчёт</th><th>Статус</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-204-01</span></td>
+                  <td data-label="Тип"><code class="mono">exam-mode</code></td>
+                  <td data-label="Желаемое"><code class="hash">7697…9569</code></td>
+                  <td data-label="Отчёт"><code class="hash">7697…9569</code></td>
+                  <td data-label="Статус"><span class="state state--ok">применено <span class="raw">applied</span></span></td>
+                </tr>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-204-02</span></td>
+                  <td data-label="Тип"><code class="mono">exam-mode</code></td>
+                  <td data-label="Желаемое"><code class="hash">7697…9569</code></td>
+                  <td data-label="Отчёт"><code class="hash">7697…9569</code></td>
+                  <td data-label="Статус"><span class="state state--ok">применено <span class="raw">applied</span></span></td>
+                </tr>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-204-03</span></td>
+                  <td data-label="Тип"><code class="mono">exam-mode</code></td>
+                  <td data-label="Желаемое"><code class="hash">7697…9569</code></td>
+                  <td data-label="Отчёт"><code class="hash">7697…9569</code></td>
+                  <td data-label="Статус"><span class="state state--ok">применено <span class="raw">applied</span></span></td>
+                </tr>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-204-04</span></td>
+                  <td data-label="Тип"><code class="mono">exam-mode</code></td>
+                  <td data-label="Желаемое"><code class="hash">7697…9569</code></td>
+                  <td data-label="Отчёт"><code class="hash">a607…2600</code></td>
+                  <td data-label="Статус"><span class="state state--warn">расхождение <span class="raw">drift</span></span></td>
+                </tr>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-208-01</span></td>
+                  <td data-label="Тип"><code class="mono">exam-mode</code></td>
+                  <td data-label="Желаемое"><span class="muted">—</span></td>
+                  <td data-label="Отчёт"><span class="muted">—</span></td>
+                  <td data-label="Статус"><span class="state state--warn">конфликт <span class="raw">conflict</span></span></td>
+                </tr>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-208-02</span></td>
+                  <td data-label="Тип"><code class="mono">network</code></td>
+                  <td data-label="Желаемое"><code class="hash">2b7a…03d1</code></td>
+                  <td data-label="Отчёт"><span class="muted">—</span></td>
+                  <td data-label="Статус"><span class="state state--muted">ожидает <span class="raw">pending</span></span></td>
+                </tr>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-208-03</span></td>
+                  <td data-label="Тип"><code class="mono">network</code></td>
+                  <td data-label="Желаемое"><code class="hash">2b7a…03d1</code></td>
+                  <td data-label="Отчёт"><span class="muted">—</span></td>
+                  <td data-label="Статус"><span class="state state--muted">ожидает <span class="raw">pending</span></span></td>
+                </tr>
+                <tr>
+                  <td data-label="ПК"><span class="mono">pc-211-01</span></td>
+                  <td data-label="Тип"><code class="mono">network</code></td>
+                  <td data-label="Желаемое"><code class="hash">2b7a…03d1</code></td>
+                  <td data-label="Отчёт"><code class="hash">2b7a…03d1</code></td>
+                  <td data-label="Статус"><span class="state state--ok">применено <span class="raw">applied</span></span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ФАЙЛЫ -->
+      <section class="view" id="view-files" data-view="files" aria-labelledby="h-files" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Управление</p>
+            <h1 id="h-files">Файлы</h1>
+            <p class="lead">Передачи между ПК: временное хранилище VPS и прямой LAN-обмен. Статус и прогресс — по сообщениям ПК; файловые токены в списке не показываются.</p>
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-secondary" href="#journal">Журнал</a>
+          </div>
+        </header>
+
+        <div class="stats" role="list" aria-label="Сводка по передачам">
+          <div class="stat" role="listitem"><span class="stat-label">Передачи</span><span class="stat-value">5</span><span class="stat-note">строк file_transfers</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">В работе</span><span class="stat-value">3</span><span class="stat-note">downloading · ready · transferring</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Завершено</span><span class="stat-value">1</span><span class="stat-note">completed</span></div>
+          <div class="stat" role="listitem"><span class="stat-label">Ошибки</span><span class="stat-value">1</span><span class="stat-note">failed · HASH_MISMATCH</span></div>
+        </div>
+
+        <div class="toolbar">
+          <div><span class="section-note">Срез с 22 дек, 19:42. Срок хранения новых VPS-передач по умолчанию — 24 часа.</span></div>
+        </div>
+
+        <div class="panel panel--table">
+          <div class="table-wrap">
+            <table class="table table--stack" aria-label="Передачи файлов">
+              <thead><tr><th>Файл</th><th>Маршрут</th><th>Канал</th><th>Состояние</th><th>Срок</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td data-label="Файл"><span class="name">task-04.pdf</span><span class="sub mono">742 КБ · f_task04</span></td>
+                  <td data-label="Маршрут"><span class="route"><span class="mono">pc-204-01</span><span class="route-arrow" aria-hidden="true">→</span><span class="mono">pc-204-02</span></span></td>
+                  <td data-label="Канал"><code class="transport">VPS</code></td>
+                  <td data-label="Состояние"><div class="file-state"><span class="state state--ok">завершено <span class="raw">completed</span></span></div></td>
+                  <td data-label="Срок"><time class="mono">23 дек, 19:05</time></td>
+                </tr>
+                <tr>
+                  <td data-label="Файл"><span class="name">task-04.pdf</span><span class="sub mono">742 КБ · f_task04</span></td>
+                  <td data-label="Маршрут"><span class="route"><span class="mono">pc-204-01</span><span class="route-arrow" aria-hidden="true">→</span><span class="mono">pc-204-04</span></span></td>
+                  <td data-label="Канал"><code class="transport">VPS</code></td>
+                  <td data-label="Состояние"><div class="file-state"><span class="state state--progress">получает 68% <span class="raw">downloading</span></span><span class="bar" aria-hidden="true"><span style="width:68%"></span></span></div></td>
+                  <td data-label="Срок"><time class="mono">23 дек, 19:05</time></td>
+                </tr>
+                <tr>
+                  <td data-label="Файл"><span class="name">task-04.pdf</span><span class="sub mono">742 КБ · f_task04</span></td>
+                  <td data-label="Маршрут"><span class="route"><span class="mono">pc-204-01</span><span class="route-arrow" aria-hidden="true">→</span><span class="mono">pc-204-03</span></span></td>
+                  <td data-label="Канал"><code class="transport">VPS</code></td>
+                  <td data-label="Состояние"><div class="file-state"><span class="state state--ok">готово к получению <span class="raw">ready</span></span></div></td>
+                  <td data-label="Срок"><time class="mono">23 дек, 19:05</time></td>
+                </tr>
+                <tr>
+                  <td data-label="Файл"><span class="name">project-archive.zip</span><span class="sub mono">168 МБ · f_archive</span></td>
+                  <td data-label="Маршрут"><span class="route"><span class="mono">pc-204-01</span><span class="route-arrow" aria-hidden="true">→</span><span class="mono">pc-204-02</span></span></td>
+                  <td data-label="Канал"><code class="transport">LAN</code></td>
+                  <td data-label="Состояние"><div class="file-state"><span class="state state--progress">передаётся 42% <span class="raw">transferring</span></span><span class="bar" aria-hidden="true"><span style="width:42%"></span></span></div></td>
+                  <td data-label="Срок"><time class="mono">23 дек, 18:58</time></td>
+                </tr>
+                <tr>
+                  <td data-label="Файл"><span class="name">old-pack.zip</span><span class="sub mono">32 МБ · f_pack</span></td>
+                  <td data-label="Маршрут"><span class="route"><span class="mono">pc-204-01</span><span class="route-arrow" aria-hidden="true">→</span><span class="mono">pc-208-01</span></span></td>
+                  <td data-label="Канал"><code class="transport">VPS</code></td>
+                  <td data-label="Состояние"><div class="file-state"><span class="state state--warn">ошибка <span class="raw">failed</span></span><span class="fail-code">HASH_MISMATCH</span></div></td>
+                  <td data-label="Срок"><time class="mono">23 дек, 16:20</time></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="footnote">
+          <p><strong>VPS:</strong> отправитель получает <code>file.upload</code> с upload-токеном по WS и загружает файл <code>PUT</code>-запросом; после этого получателю уходит <code>file.download</code>. Файл удаляется по истечении <code>expiresAt</code> (по умолчанию 24 ч). <strong>LAN:</strong> сервер только сводит стороны — обе получают <code>file.lan.offer</code>, прогресс и SHA-256 приходят в <code>file.progress</code> и <code>file.result</code>. В макете статусы показаны по-русски, исходный код — рядом.</p>
+        </div>
+      </section>
+
+      <!-- ЖУРНАЛ -->
+      <section class="view" id="view-journal" data-view="journal" aria-labelledby="h-journal" hidden>
+        <header class="page-head">
+          <div>
+            <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Наблюдение</p>
+            <h1 id="h-journal">Журнал</h1>
+            <p class="lead">Аудит действий и поток событий сервера. Аудит доступен только администратору; события приходят по WS-подписке. Время местное.</p>
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-secondary" href="#workstations">К ПК</a>
+          </div>
+        </header>
+
+        <div class="journal-grid">
+          <section class="panel" aria-labelledby="audit-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="audit-title">Аудит</h2>
+                <p class="panel-sub"><code>GET /api/v1/audit</code> · только admin · фрагмент последних записей</p>
+              </div>
+              <p class="toolbar-note" id="audit-count" aria-live="polite">Показано 13 из 13</p>
+            </div>
+            <div class="chips chips--panel" role="group" aria-label="Фильтр журнала аудита">
+              <button class="chip" type="button" data-audit-filter="all" aria-pressed="true">Все <span class="n">13</span></button>
+              <button class="chip" type="button" data-audit-filter="error" aria-pressed="false">Ошибки <span class="n">2</span></button>
+              <button class="chip" type="button" data-audit-filter="user" aria-pressed="false">Пользователи <span class="n">7</span></button>
+              <button class="chip" type="button" data-audit-filter="system" aria-pressed="false">Система и ПК <span class="n">4</span></button>
+            </div>
+            <div class="table-wrap">
+              <table class="table table--stack" id="audit-table" aria-label="Журнал аудита">
+                <thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Объект</th><th>Результат</th></tr></thead>
+                <tbody>
+                  <tr data-kind="error">
+                    <td data-label="Время"><time class="mono">19:42:03</time></td>
+                    <td data-label="Кто"><span class="actor-name">pc-204-01</span><span class="actor-role">workstation</span></td>
+                    <td data-label="Действие"><span class="audit-action">file.result</span></td>
+                    <td data-label="Объект"><span class="audit-object">передача <span class="mono">old-pack.zip</span></span></td>
+                    <td data-label="Результат"><span class="audit-result audit-result--fail">failed</span><span class="sub">HASH_MISMATCH</span></td>
+                  </tr>
+                  <tr data-kind="system">
+                    <td data-label="Время"><time class="mono">19:41:20</time></td>
+                    <td data-label="Кто"><span class="actor-name">pc-204-04</span><span class="actor-role">workstation</span></td>
+                    <td data-label="Действие"><span class="audit-action">policy.report</span></td>
+                    <td data-label="Объект"><span class="audit-object">ПК <span class="mono">pc-204-04</span> · <span class="mono">exam-mode</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span><span class="sub">drift</span></td>
+                  </tr>
+                  <tr data-kind="user">
+                    <td data-label="Время"><time class="mono">19:39:20</time></td>
+                    <td data-label="Кто"><span class="actor-name">admin</span><span class="actor-role">user</span></td>
+                    <td data-label="Действие"><span class="audit-action">command.send</span></td>
+                    <td data-label="Объект"><span class="audit-object">группа <span class="mono">b_inv</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="user">
+                    <td data-label="Время"><time class="mono">19:38:04</time></td>
+                    <td data-label="Кто"><span class="actor-name">admin</span><span class="actor-role">user</span></td>
+                    <td data-label="Действие"><span class="audit-action">command.send</span></td>
+                    <td data-label="Объект"><span class="audit-object">группа <span class="mono">b_ping</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="user">
+                    <td data-label="Время"><time class="mono">19:37:12</time></td>
+                    <td data-label="Кто"><span class="actor-name">admin</span><span class="actor-role">user</span></td>
+                    <td data-label="Действие"><span class="audit-action">settings.update</span></td>
+                    <td data-label="Объект"><span class="audit-object"><span class="mono">retention.files_hours</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="user">
+                    <td data-label="Время"><time class="mono">19:36:10</time></td>
+                    <td data-label="Кто"><span class="actor-name">teacher</span><span class="actor-role">user</span></td>
+                    <td data-label="Действие"><span class="audit-action">classroom.lease.acquire</span></td>
+                    <td data-label="Объект"><span class="audit-object">аудитория <span class="mono">204</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="user">
+                    <td data-label="Время"><time class="mono">19:35:40</time></td>
+                    <td data-label="Кто"><span class="actor-name">admin</span><span class="actor-role">user</span></td>
+                    <td data-label="Действие"><span class="audit-action">user.create</span></td>
+                    <td data-label="Объект"><span class="audit-object">пользователь <span class="mono">teacher</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="user">
+                    <td data-label="Время"><time class="mono">19:34:20</time></td>
+                    <td data-label="Кто"><span class="actor-name">admin</span><span class="actor-role">user</span></td>
+                    <td data-label="Действие"><span class="audit-action">file.transfer.create</span></td>
+                    <td data-label="Объект"><span class="audit-object">группа файлов <span class="mono">f_task04</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="user">
+                    <td data-label="Время"><time class="mono">19:31:02</time></td>
+                    <td data-label="Кто"><span class="actor-name">admin</span><span class="actor-role">user</span></td>
+                    <td data-label="Действие"><span class="audit-action">auth.login</span></td>
+                    <td data-label="Объект"><span class="audit-object">сессия администратора</span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="error">
+                    <td data-label="Время"><time class="mono">19:30:42</time></td>
+                    <td data-label="Кто"><span class="actor-name">—</span><span class="actor-role">anonymous</span></td>
+                    <td data-label="Действие"><span class="audit-action">auth.login</span></td>
+                    <td data-label="Объект"><span class="audit-object">пользователь <span class="mono">admin</span></span></td>
+                    <td data-label="Результат"><span class="audit-result audit-result--fail">failure</span><span class="sub">AUTH_INVALID</span></td>
+                  </tr>
+                  <tr data-kind="system">
+                    <td data-label="Время"><time class="mono">19:25:40</time></td>
+                    <td data-label="Кто"><span class="actor-name">pc-211-02</span><span class="actor-role">workstation</span></td>
+                    <td data-label="Действие"><span class="audit-action">workstation.register</span></td>
+                    <td data-label="Объект"><span class="audit-object">ПК <span class="mono">pc-211-02</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span><span class="sub">admin_approval</span></td>
+                  </tr>
+                  <tr data-kind="system">
+                    <td data-label="Время"><time class="mono">19:12:10</time></td>
+                    <td data-label="Кто"><span class="actor-name">pc-204-03</span><span class="actor-role">workstation</span></td>
+                    <td data-label="Действие"><span class="audit-action">workstation.disconnect</span></td>
+                    <td data-label="Объект"><span class="audit-object">ПК <span class="mono">pc-204-03</span></span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                  <tr data-kind="system">
+                    <td data-label="Время"><time class="mono">19:00:00</time></td>
+                    <td data-label="Кто"><span class="actor-name">maintenance</span><span class="actor-role">system</span></td>
+                    <td data-label="Действие"><span class="audit-action">maintenance.retention</span></td>
+                    <td data-label="Объект"><span class="audit-object">retention</span></td>
+                    <td data-label="Результат"><span class="audit-result">success</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="panel-footnote">Для teacher события ограничены назначенными аудиториями; раздел аудита в API доступен только admin. Ошибки входа пишутся как <code>auth.login</code> с <code>result=failure</code>, пароль в аудит не попадает.</p>
+          </section>
+
+          <aside class="panel" aria-labelledby="events-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="events-title">Поток событий</h2>
+                <p class="panel-sub">WS · <code>event</code> · подписка <code>*</code></p>
+              </div>
+              <span class="event-tag">7 событий</span>
+            </div>
+            <ol class="event-list">
+              <li class="event event--warn">
+                <div class="event-top"><time>19:42:03</time><span class="event-kind"><code>file.failed</code><span class="sev sev--warn">warning</span></span></div>
+                <p>pc-204-01 · old-pack.zip · HASH_MISMATCH</p>
+              </li>
+              <li class="event event--warn">
+                <div class="event-top"><time>19:41:20</time><span class="event-kind"><code>policy.report</code><span class="sev sev--warn">warning</span></span></div>
+                <p>pc-204-04 · exam-mode · drift · reportedHash a607…2600</p>
+              </li>
+              <li class="event">
+                <div class="event-top"><time>19:38:04</time><span class="event-kind"><code>command.completed</code><span class="sev">info</span></span></div>
+                <p>c_204_01 · succeeded · progress 100</p>
+              </li>
+              <li class="event event--warn">
+                <div class="event-top"><time>19:37:06</time><span class="event-kind"><code>workstation.unresponsive</code><span class="sev sev--warn">warning</span></span></div>
+                <p>pc-211-01 · heartbeat timeout</p>
+              </li>
+              <li class="event">
+                <div class="event-top"><time>19:36:10</time><span class="event-kind"><code>classroom.lease.acquired</code><span class="sev">info</span></span></div>
+                <p>аудитория 204 · teacher · до 19:48</p>
+              </li>
+              <li class="event">
+                <div class="event-top"><time>19:30:05</time><span class="event-kind"><code>workstation.modules</code><span class="sev">info</span></span></div>
+                <p>pc-204-04 · test 1.4.0</p>
+              </li>
+              <li class="event">
+                <div class="event-top"><time>19:12:10</time><span class="event-kind"><code>workstation.offline</code><span class="sev">info</span></span></div>
+                <p>pc-204-03 · availability: offline</p>
+              </li>
+            </ol>
+            <p class="panel-footnote">Эфемерные события (<code>file.progress</code>, <code>command.status</code>, <code>command.cancel.*</code>) приходят по WS, но не сохраняются в <code>events</code> и не попадают в <code>GET /api/v1/events</code>. Подписка не проигрывает пропущенное: для догонки используется <code>afterId</code>.</p>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="page-foot">Classroom Server · протокол 1.0 · статический макет, данные примера. Не подключён к API; файловые токены и учётные данные не показаны.</footer>
+  </div>
+</div>
+
+<script>
+  (function () {
+    "use strict";
+
+    var titles = {
+      classrooms: "Аудитории",
+      workstations: "ПК",
+      commands: "Команды",
+      policies: "Политики",
+      files: "Файлы",
+      journal: "Журнал"
+    };
+    var views = Array.prototype.slice.call(document.querySelectorAll("[data-view]"));
+    var links = Array.prototype.slice.call(document.querySelectorAll("[data-nav]"));
+    var crumb = document.getElementById("crumb-current");
+
+    function activate(id) {
+      if (!titles[id]) id = "classrooms";
+      views.forEach(function (view) {
+        view.hidden = view.getAttribute("data-view") !== id;
+      });
+      links.forEach(function (link) {
+        if (link.getAttribute("data-nav") === id) {
+          link.setAttribute("aria-current", "page");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      });
+      if (crumb) crumb.textContent = titles[id];
+      document.title = titles[id] + " — Classroom Server (макет)";
+    }
+
+    function fromHash() {
+      var id = window.location.hash.replace(/^#/, "");
+      activate(id);
+    }
+
+    window.addEventListener("hashchange", function () {
+      fromHash();
+      window.scrollTo(0, 0);
+    });
+    fromHash();
+
+    function setFilter(rows, active, isVisible, countEl, total) {
+      var shown = 0;
+      rows.forEach(function (row) {
+        var visible = isVisible(row);
+        row.hidden = !visible;
+        if (visible) shown += 1;
+      });
+      if (countEl) countEl.textContent = "Показано " + shown + " из " + total;
+    }
+
+    var pcRows = Array.prototype.slice.call(document.querySelectorAll("#pc-table tbody tr"));
+    var pcButtons = Array.prototype.slice.call(document.querySelectorAll("[data-pc-filter]"));
+    var pcCount = document.getElementById("pc-count");
+    pcButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        var filter = button.getAttribute("data-pc-filter");
+        pcButtons.forEach(function (b) {
+          b.setAttribute("aria-pressed", b === button ? "true" : "false");
+        });
+        setFilter(pcRows, filter, function (row) {
+          return filter === "all" || row.getAttribute("data-state") === filter;
+        }, pcCount, pcRows.length);
+      });
+    });
+
+    var auditRows = Array.prototype.slice.call(document.querySelectorAll("#audit-table tbody tr"));
+    var auditButtons = Array.prototype.slice.call(document.querySelectorAll("[data-audit-filter]"));
+    var auditCount = document.getElementById("audit-count");
+    auditButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        var filter = button.getAttribute("data-audit-filter");
+        auditButtons.forEach(function (b) {
+          b.setAttribute("aria-pressed", b === button ? "true" : "false");
+        });
+        setFilter(auditRows, filter, function (row) {
+          return filter === "all" || row.getAttribute("data-kind") === filter;
+        }, auditCount, auditRows.length);
+      });
+    });
+
+    var form = document.getElementById("command-form");
+    var formNote = document.getElementById("cmd-note");
+    if (form && formNote) {
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        formNote.hidden = false;
+        formNote.textContent = "Это макет. POST /api/v1/commands не отправлен.";
+      });
+    }
+  })();
+</script>
+</body>
+</html>
