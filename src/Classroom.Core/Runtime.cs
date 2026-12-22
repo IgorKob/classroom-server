@@ -65,15 +65,36 @@ public static class Credentials
         try
         {
             var parts = encoded.Split('$');
-            if (parts.Length != 4 || parts[0] != "pbkdf2-sha512" || !int.TryParse(parts[1], out var iterations)) return false;
+            if (parts.Length != 4 || !int.TryParse(parts[1], out var iterations) || iterations < 100_000 || iterations > 2_000_000)
+                return false;
+            HashAlgorithmName algorithm;
+            int expectedLength;
+            switch (parts[0])
+            {
+                case "pbkdf2-sha512":
+                    algorithm = HashAlgorithmName.SHA512;
+                    expectedLength = 64;
+                    break;
+                case "pbkdf2_sha256":
+                    // Passwords created by the pre-1.1 prototype; upgraded on the first successful login.
+                    algorithm = HashAlgorithmName.SHA256;
+                    expectedLength = 32;
+                    break;
+                default:
+                    return false;
+            }
             var salt = Convert.FromBase64String(parts[2]);
             var expected = Convert.FromBase64String(parts[3]);
-            var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA512, expected.Length);
+            if (expected.Length != expectedLength || salt.Length < 8) return false;
+            var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, algorithm, expected.Length);
             return CryptographicOperations.FixedTimeEquals(actual, expected);
         }
-        catch (FormatException)
+        catch (Exception exception) when (exception is FormatException or OverflowException)
         {
             return false;
         }
     }
+
+    public static bool IsLegacyPasswordHash(string encoded) =>
+        encoded.StartsWith("pbkdf2_sha256$", StringComparison.Ordinal);
 }

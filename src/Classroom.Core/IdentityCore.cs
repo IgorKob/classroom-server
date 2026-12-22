@@ -20,6 +20,8 @@ public sealed partial class ServerCore
                 error: "AUTH_INVALID", ip: ip, detailsJson: JsonSerializer.Serialize(new { username = username.Length <= 64 ? username : username[..64] }));
             throw new ProtocolException("AUTH_INVALID", "Неверный логин или пароль");
         }
+        if (Credentials.IsLegacyPasswordHash(user.PasswordHash))
+            user = user with { PasswordHash = Credentials.HashPassword(password) };
         return IssueSession(user, now, ip, clientVersion);
     }
 

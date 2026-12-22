@@ -14,6 +14,35 @@ public sealed class IdentityTests
     private static JsonElement LoginRaw(CoreEnv env, string username, string login) =>
         Json(env.Core.Login(username, login, "127.0.0.1", "classroom-tests"));
 
+    private const string LegacyPassword = "LegacyUser!2345";
+    private const string LegacyHash =
+        "pbkdf2_sha256$210000$AAECAwQFBgcICQoLDA0ODw==$0AiT2Sm+kEoayTstAvnvhjDu2wyotFCz75nxsd/Q/WY=";
+
+    [Fact]
+    public void Credentials_VerifyLegacyPrototypeHash_WithItsOriginalPassword()
+    {
+        Assert.True(Credentials.VerifyPassword(LegacyPassword, LegacyHash));
+        Assert.False(Credentials.VerifyPassword("definitely-wrong", LegacyHash));
+    }
+
+    [Fact]
+    public void Login_LegacyPrototypeHash_IsUpgradedAfterSuccess()
+    {
+        using var env = new CoreEnv();
+        var teacherId = env.CreateUser("legacy_teacher", "teacher");
+        var before = env.Store.GetUserById(teacherId)!;
+        env.Store.UpdateUser(before with { PasswordHash = LegacyHash, Version = before.Version });
+
+        var login = LoginRaw(env, "legacy_teacher", LegacyPassword);
+
+        Assert.NotEmpty(login.Text("token")!);
+        var after = env.Store.GetUserById(teacherId)!;
+        Assert.StartsWith("pbkdf2-sha512$", after.PasswordHash);
+        Assert.NotEqual(LegacyHash, after.PasswordHash);
+        Assert.True(Credentials.VerifyPassword(LegacyPassword, after.PasswordHash));
+        Assert.NotNull(env.Core.Authenticate(login.Text("token")));
+    }
+
     [Fact]
     public void Bootstrap_OnEmptyDatabase_CreatesActiveAdmin_AndAuditsIt()
     {
