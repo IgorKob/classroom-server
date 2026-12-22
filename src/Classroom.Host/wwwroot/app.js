@@ -1,0 +1,749 @@
+(() => {
+  'use strict';
+
+  const AUTH_KEY = 'classroom.ui.session';
+  const el = id => document.getElementById(id);
+  const ctx = {
+    auth: sessionStorage.getItem(AUTH_KEY) || '',
+    user: null,
+    view: 'classrooms',
+    data: { classrooms: [], workstations: [], batches: [], policies: [], files: [], audits: [], users: [], leases: {} },
+    pcFilter: 'all',
+    busy: false,
+    toastTimer: 0,
+  };
+
+  const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const timeFmt = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const stampFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const shortId = value => value ? String(value).slice(0, 8) : '—';
+  const fmtDate = value => value ? dateFmt.format(new Date(value)) : '—';
+  const fmtTime = value => value ? timeFmt.format(new Date(value)) : '—';
+  const fmtStamp = value => value ? stampFmt.format(new Date(value)) : '—';
+  const size = value => {
+    if (value < 1024) return `${value} Б`;
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} КБ`;
+    return `${(value / 1024 / 1024).toFixed(1)} МБ`;
+  };
+  const pct = value => `${Math.max(0, Math.min(100, Number(value) || 0))}%`;
+  const nowText = () => stampFmt.format(new Date());
+
+  const stateClass = status => ({
+    online: 'state--ok', active: 'state--ok', succeeded: 'state--ok', completed: 'state--ok', applied: 'state--ok', ready: 'state--ok',
+    offline: 'state--muted', expired: 'state--muted', cancelled: 'state--muted', unassigned: 'state--muted',
+    pending: 'state--pending', queued: 'state--pending', awaiting_upload: 'state--pending', awaiting_lan: 'state--pending',
+    running: 'state--progress', transferring: 'state--progress', downloading: 'state--progress', uploading: 'state--progress',
+    unresponsive: 'state--warn', revoked: 'state--warn', rejected: 'state--warn', disabled: 'state--warn',
+    failed: 'state--warn', partial: 'state--warn', timed_out: 'state--warn', unknown: 'state--warn', drift: 'state--warn', error: 'state--warn',
+  }[status] || 'state--muted');
+
+  const statusText = {
+    online: 'в сети', offline: 'не в сети', unresponsive: 'не отвечает', pending: 'ожидает', revoked: 'отозван', rejected: 'отклонён', disabled: 'отключён',
+    active: 'активен', queued: 'в очереди', running: 'выполняется', succeeded: 'выполнено', partial: 'частично', failed: 'ошибка',
+    timed_out: 'тайм-аут', expired: 'истекло', cancelled: 'отменено', unknown: 'неизвестно',
+    completed: 'завершено', awaiting_upload: 'ожидает загрузки', awaiting_lan: 'ожидает LAN', ready: 'готово', downloading: 'загрузка',
+    transferring: 'передача', uploading: 'загрузка', applied: 'применено', drift: 'расхождение', error: 'ошибка', unassigned: 'не назначено',
+  };
+  const stateLabel = status => statusText[status] || status || '—';
+  const badge = status => `<span class="state ${stateClass(status)}">${esc(stateLabel(status))} <span class="raw">${esc(status || '')}</span></span>`;
+
+  const roleText = role => role === 'admin' ? 'Администратор' : 'Преподаватель';
+
+  function toast(message, isError = false) {
+    const node = el('toast');
+    node.textContent = message;
+    node.classList.toggle('toast--error', isError);
+    node.hidden = false;
+    clearTimeout(ctx.toastTimer);
+    ctx.toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
+  }
+
+  function api(path, options = {}) {
+    const init = { method: options.method || 'GET', headers: {} };
+    if (!options.anon && ctx.auth) init.headers.Authorization = 'Bearer ' + ctx.auth;
+    if (options.body !== undefined) {
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(options.body);
+    }
+    return fetch('/api/v1/' + path, init).then(async response => {
+      const text = await response.text();
+      let data = null;
+      if (text) { try { data = JSON.parse(text); } catch { data = null; } }
+      if (response.status === 401 && !options.anon) expireSession();
+      if (!response.ok) {
+        const error = new Error(data?.error?.message || `Ошибка сервера (${response.status})`);
+        error.code = data?.error?.code || '';
+        throw error;
+      }
+      return data;
+    }).catch(error => {
+      if (error instanceof TypeError) throw new Error('Сервер недоступен');
+      throw error;
+    });
+  }
+
+  function expireSession() {
+    ctx.auth = '';
+    ctx.user = null;
+    sessionStorage.removeItem(AUTH_KEY);
+    showLogin('Сессия истекла. Войдите снова.');
+  }
+
+  function showLogin(message) {
+    el('app-shell').hidden = true;
+    el('login-screen').hidden = false;
+    el('login-pass').value = '';
+    const error = el('login-error');
+    error.hidden = !message;
+    error.textContent = message || '';
+    setTimeout(() => el('login-pass').focus(), 0);
+  }
+
+  async function enterApp() {
+    el('login-screen').hidden = true;
+    el('app-shell').hidden = false;
+    el('side-user').textContent = ctx.user.displayName || ctx.user.username || ctx.user.id;
+    el('side-role').textContent = roleText(ctx.user.role);
+    el('nav-journal').hidden = ctx.user.role !== 'admin';
+    const requested = location.hash.slice(1);
+    const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'journal']
+      : ['classrooms', 'workstations', 'commands', 'policies', 'files'];
+    ctx.view = allowed.includes(requested) ? requested : 'classrooms';
+    applyNav();
+    await loadAll();
+  }
+
+  function allowedViews() {
+    return ctx.user?.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'journal']
+      : ['classrooms', 'workstations', 'commands', 'policies', 'files'];
+  }
+
+  function applyNav() {
+    document.querySelectorAll('.nav-link').forEach(link => {
+      if (link.dataset.nav === ctx.view) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    el('crumb-current').textContent = {
+      classrooms: 'Аудитории', workstations: 'ПК', commands: 'Команды', policies: 'Политики', files: 'Файлы', journal: 'Журнал',
+    }[ctx.view] || 'Аудитории';
+  }
+
+  function setView(view) {
+    if (!ctx.user || !allowedViews().includes(view)) { view = 'classrooms'; }
+    ctx.view = view;
+    applyNav();
+    render();
+    loadAll();
+  }
+
+  function setCount(id, count) {
+    const node = el(id);
+    if (node) node.textContent = count > 0 ? String(count) : '';
+  }
+
+  function updateCounts() {
+    setCount('count-classrooms', ctx.data.classrooms.length);
+    setCount('count-workstations', ctx.data.workstations.length);
+    setCount('count-commands', ctx.data.batches.length);
+    setCount('count-policies', ctx.data.policies.length);
+    setCount('count-files', ctx.data.files.length);
+  }
+
+  async function loadAll(silent = false) {
+    if (ctx.busy || !ctx.user) return;
+    ctx.busy = true;
+    try {
+      const [rooms, pcs, batches, policies, files] = await Promise.all([
+        api('classrooms'), api('workstations'), api('batches?limit=100'), api('policies'), api('file-transfers'),
+      ]);
+      const users = ctx.user.role === 'admin' ? await api('users') : [];
+      const leases = {};
+      await Promise.all(rooms.map(async room => {
+        try { leases[room.id] = await api('classrooms/' + encodeURIComponent(room.id) + '/lease'); }
+        catch { leases[room.id] = null; }
+      }));
+      let audits = [];
+      if (ctx.user.role === 'admin') audits = await api('audit?limit=200');
+      ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, leases };
+      el('api-status').textContent = 'API подключён';
+      el('snapshot-time').textContent = nowText();
+      updateCounts();
+      render();
+    } catch (error) {
+      el('api-status').textContent = 'API недоступен';
+      if (!silent) toast(error.message, true);
+    } finally {
+      ctx.busy = false;
+    }
+  }
+
+  function roomName(id) {
+    const room = ctx.data.classrooms.find(item => item.id === id);
+    return room ? `${room.number} · ${room.name}` : 'не назначена';
+  }
+
+  function pcName(id) {
+    const pc = ctx.data.workstations.find(item => item.id === id);
+    return pc ? (pc.displayName || pc.name) : shortId(id);
+  }
+
+  function userName(id) {
+    const user = ctx.data.users.find(item => item.id === id);
+    return user ? (user.displayName || user.username) : 'преподаватель';
+  }
+
+  function pageHead(eyebrow, title, lead, actions = '') {
+    return `<header class="page-head"><div><p class="eyebrow"><span class="tick" aria-hidden="true"></span>${esc(eyebrow)}</p><h1>${esc(title)}</h1><p class="lead">${esc(lead)}</p></div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</header>`;
+  }
+
+  function stat(label, value, note) {
+    return `<div class="stat" role="listitem"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span><span class="stat-note">${esc(note)}</span></div>`;
+  }
+
+  function empty(text) { return `<p class="empty-state">${esc(text)}</p>`; }
+
+  function modalBase(title, subtitle, body) {
+    el('modal-title').textContent = title;
+    el('modal-subtitle').textContent = subtitle || '';
+    el('modal-body').innerHTML = body;
+    if (!el('modal').open) el('modal').showModal();
+  }
+
+  function formError(id, message) {
+    const node = el(id);
+    if (!node) return;
+    node.hidden = !message;
+    node.textContent = message || '';
+  }
+
+  function closeModal() { if (el('modal').open) el('modal').close(); }
+
+  function renderClassrooms() {
+    const rooms = ctx.data.classrooms;
+    const pcs = ctx.data.workstations;
+    const online = pcs.filter(pc => pc.availability === 'online').length;
+    const leases = Object.values(ctx.data.leases).filter(lease => lease && lease.active);
+    const alerts = [];
+    pcs.filter(pc => pc.registrationStatus === 'pending').slice(0, 4).forEach(pc => alerts.push({
+      title: `${pc.displayName || pc.name} ожидает подтверждения`,
+      meta: `registrationStatus: pending · ${pc.registrationMethod || 'admin_approval'}`,
+      view: 'workstations',
+      link: 'ПК',
+    }));
+    pcs.filter(pc => pc.availability === 'unresponsive').slice(0, 4).forEach(pc => alerts.push({
+      title: `${pc.displayName || pc.name} не отвечает`,
+      meta: `availability: unresponsive · ${roomName(pc.classroomId)}`,
+      view: 'workstations',
+      link: 'ПК',
+    }));
+    ctx.data.batches.filter(batch => ['failed', 'partial'].includes(batch.status)).slice(0, 3).forEach(batch => alerts.push({
+      title: `Группа ${shortId(batch.id)}: ${stateLabel(batch.status)}`,
+      meta: `command.status · ${batch.commands.length} получателей`,
+      view: 'commands',
+      link: 'Команды',
+    }));
+    const cards = rooms.map(room => {
+      const roomPcs = pcs.filter(pc => pc.classroomId === room.id);
+      const roomOnline = roomPcs.filter(pc => pc.availability === 'online').length;
+      const lease = ctx.data.leases[room.id];
+      const activeLease = lease && lease.active;
+      const mine = activeLease && lease.holderId === ctx.user.id;
+      let leaseAction = '';
+      if (ctx.user.role === 'teacher') {
+        if (activeLease && mine) leaseAction = `<button class="btn btn-secondary btn-sm" type="button" data-action="release-lease" data-id="${esc(room.id)}">Освободить</button>`;
+        else if (!activeLease) leaseAction = `<button class="btn btn-primary btn-sm" type="button" data-action="acquire-lease" data-id="${esc(room.id)}">Взять управление</button>`;
+        else leaseAction = `<button class="btn btn-secondary btn-sm" type="button" disabled>Занято</button>`;
+      } else if (ctx.user.role === 'admin' && activeLease) {
+        leaseAction = `<button class="btn btn-danger btn-sm" type="button" data-action="force-release" data-id="${esc(room.id)}">Снять аренду</button>`;
+      }
+      return `<article class="room-card">
+        <div class="room-head"><span class="room-no">${esc(room.number)}</span>${activeLease ? '<span class="state state--ok">аренда</span>' : '<span class="state state--muted">свободна</span>'}</div>
+        <h3 class="room-name">${esc(room.name)}</h3>
+        <p class="room-desc">${roomPcs.length} ПК${roomPcs.length ? ` · ${roomOnline} в сети` : ''}${roomPcs.length - roomOnline ? ` · ${roomPcs.length - roomOnline} не в сети` : ''}</p>
+        <dl class="room-facts">
+          <div><dt>layout</dt><dd>${esc(room.width)} × ${esc(room.height)}</dd></div>
+          <div><dt>версия</dt><dd>${esc(room.version)}</dd></div>
+          <div><dt>обновлена</dt><dd>${esc(fmtDate(room.updatedAt))}</dd></div>
+        </dl>
+        ${activeLease ? `<div class="room-lease"><span><strong>${mine ? 'Вы' : esc(ctx.user.role === 'admin' ? userName(lease.holderId) : 'Преподаватель')}</strong> · сеанс управления</span><span class="nowrap">до ${esc(fmtTime(lease.expiresAt))}</span></div>` : ''}
+        <div class="form-actions" style="margin-top:14px">${leaseAction}<a class="text-link" href="#workstations">ПК аудитории <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a></div>
+      </article>`;
+    }).join('');
+    const actions = [
+      ctx.user.role === 'admin' ? '<button class="btn btn-secondary" type="button" data-action="new-classroom">Новая аудитория</button>' : '',
+      '<a class="btn btn-secondary" href="#workstations">Все ПК</a>',
+      '<a class="btn btn-primary" href="#commands">Новая команда</a>',
+    ].join('');
+    return `${pageHead('Реестр', 'Аудитории', 'Кабинеты, закреплённые ПК и текущие сеансы управления. Срез на ' + nowText() + '.', actions)}
+      <div class="stats" role="list" aria-label="Сводка по аудиториям">
+        ${stat('Аудитории', rooms.length, 'в реестре')}
+        ${stat('ПК в реестре', pcs.length, `${pcs.filter(pc => pc.registrationStatus === 'active').length} активных · ${pcs.filter(pc => pc.registrationStatus === 'pending').length} ожидает`)}
+        ${stat('В сети', online, `из ${pcs.length} зарегистрированных`)}
+        ${stat('Активные аренды', leases.length, leases.length ? `до ${fmtTime(Math.max(...leases.map(lease => lease.expiresAt)))}` : 'свободно')}
+      </div>
+      <div class="section-head"><h2>Реестр кабинетов</h2><p class="section-note">ПК в аудитории — по полю classroomId; аренда — по активному сеансу преподавателя.</p></div>
+      ${rooms.length ? `<div class="room-grid">${cards}</div>` : empty('Аудиторий пока нет. Создайте первую аудиторию, чтобы начать.')}
+      ${alerts.length ? `<div class="attention" aria-labelledby="attention-title"><div class="attention-head"><h2 id="attention-title">Требует внимания</h2><span class="n">${alerts.length}</span></div><ul class="attention-list">${alerts.map(item => `<li><span class="mark" aria-hidden="true"></span><div><p><strong>${esc(item.title)}</strong></p><p class="att-meta">${esc(item.meta)}</p></div><a class="text-link" href="#${item.view}">${esc(item.link)} <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a></li>`).join('')}</ul></div>` : ''}`;
+  }
+
+  function renderWorkstations() {
+    const all = ctx.data.workstations;
+    const visible = all.filter(pc => ctx.pcFilter === 'all' || (ctx.pcFilter === 'online' || ctx.pcFilter === 'offline' || ctx.pcFilter === 'unresponsive' ? pc.availability === ctx.pcFilter : pc.registrationStatus === ctx.pcFilter));
+    const filter = (key, label, count) => `<button class="chip" type="button" data-action="pc-filter" data-filter="${key}" aria-pressed="${ctx.pcFilter === key}">${esc(label)} <span class="n">${count}</span></button>`;
+    const rows = visible.map(pc => {
+      const status = pc.availability || 'offline';
+      const action = ctx.user.role !== 'admin' ? '' : pc.registrationStatus === 'pending'
+        ? `<button class="btn btn-primary btn-sm" type="button" data-action="approve-pc" data-id="${esc(pc.id)}">Подтвердить</button>`
+        : (pc.registrationStatus === 'revoked' || pc.registrationStatus === 'rejected' || pc.adminStatus === 'disabled')
+          ? `<button class="btn btn-secondary btn-sm" type="button" data-action="enable-pc" data-id="${esc(pc.id)}">Разрешить</button>`
+          : `<button class="btn btn-danger btn-sm" type="button" data-action="revoke-pc" data-id="${esc(pc.id)}">Отозвать</button>`;
+      return `<tr data-state="${esc(status)}">
+        <td data-label="ПК"><span class="name">${esc(pc.displayName || pc.name)}</span><span class="sub mono">${esc(pc.id)}${pc.ipAddress ? ' · ' + esc(pc.ipAddress) : ''}</span></td>
+        <td data-label="Аудитория">${pc.classroomId ? esc(roomName(pc.classroomId)) : '<span class="muted">не назначена</span>'}</td>
+        <td data-label="Связь">${pc.registrationStatus === 'pending' ? '<span class="state state--pending">ожидает подтверждения</span>' : pc.adminStatus === 'disabled' ? badge('disabled') : badge(status)}</td>
+        <td data-label="Регистрация"><code class="mono">${esc(pc.registrationStatus)}</code></td>
+        <td data-label="Клиент">${pc.clientVersion ? esc(pc.clientVersion) : '<span class="muted">нет данных</span>'}${pc.osInfo ? `<span class="sub">${esc(pc.osInfo)}</span>` : ''}</td>
+        <td data-label="Последний контакт"><time class="mono">${esc(fmtTime(pc.lastSeenAt))}</time></td>
+        <td data-label="Действия"><div class="row-actions">${action}</div></td>
+      </tr>`;
+    }).join('');
+    const actions = [
+      ctx.user.role === 'admin' ? '<button class="btn btn-secondary" type="button" data-action="registration-key">Ключ регистрации</button>' : '',
+      '<button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>',
+    ].join('');
+    return `${pageHead('Контур', 'ПК', 'Зарегистрированные рабочие станции и их текущая доступность.', actions)}
+      <div class="stats" role="list" aria-label="Сводка по ПК">
+        ${stat('Всего ПК', all.length, `${all.filter(pc => pc.registrationStatus === 'active').length} активных`)}
+        ${stat('В сети', all.filter(pc => pc.availability === 'online').length, 'подключены сейчас')}
+        ${stat('Ожидают', all.filter(pc => pc.registrationStatus === 'pending').length, 'подтверждение администратора')}
+        ${stat('Проблемы связи', all.filter(pc => pc.availability === 'unresponsive' || pc.adminStatus === 'disabled').length, 'unresponsive / disabled')}
+      </div>
+      <div class="section-head"><h2>Рабочие станции</h2><p class="section-note">Фильтр и действия доступны администратору после входа.</p></div>
+      <div class="toolbar" style="margin-bottom:12px"><div class="chips" aria-label="Фильтр ПК">
+        ${filter('all', 'Все', all.length)}${filter('online', 'В сети', all.filter(pc => pc.availability === 'online').length)}${filter('offline', 'Не в сети', all.filter(pc => pc.availability === 'offline').length)}${filter('unresponsive', 'Не отвечают', all.filter(pc => pc.availability === 'unresponsive').length)}${filter('pending', 'Ожидают', all.filter(pc => pc.registrationStatus === 'pending').length)}
+      </div></div>
+      ${visible.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>ПК</th><th>Аудитория</th><th>Связь</th><th>Регистрация</th><th>Клиент</th><th>Последний контакт</th><th class="actions-col">Действия</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('ПК по этому фильтру не найдены.')}`;
+  }
+
+  const batchFinal = new Set(['succeeded', 'failed', 'partial', 'cancelled', 'expired', 'timed_out']);
+  const commandDone = new Set(['succeeded', 'failed', 'timed_out', 'cancelled', 'expired']);
+
+  function renderCommands() {
+    const batches = ctx.data.batches;
+    const running = batches.filter(batch => !batchFinal.has(batch.status) && batch.status !== 'unknown').length;
+    const good = batches.filter(batch => batch.status === 'succeeded').length;
+    const needAttention = batches.filter(batch => ['failed', 'partial', 'unknown'].includes(batch.status)).length;
+    const actions = '<button class="btn btn-primary" type="button" data-action="new-command">Новая команда</button><button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>';
+    const rows = batches.map(batch => {
+      const list = batch.commands || [];
+      const done = list.filter(command => commandDone.has(command.status)).length;
+      const progress = list.length ? Math.round(done * 100 / list.length) : 0;
+      const counts = {};
+      list.forEach(command => { counts[command.status] = (counts[command.status] || 0) + 1; });
+      const summary = Object.entries(counts).map(([status, count]) => `${stateLabel(status)}: ${count}`).join(' · ');
+      const active = !batchFinal.has(batch.status) && batch.status !== 'unknown';
+      const canRetry = ['failed', 'partial', 'timed_out', 'expired', 'cancelled'].includes(batch.status);
+      const controls = [
+        active ? `<button class="btn btn-secondary btn-sm" type="button" data-action="cancel-batch" data-id="${esc(batch.id)}">Отменить</button>` : '',
+        canRetry ? `<button class="btn btn-secondary btn-sm" type="button" data-action="retry-batch" data-id="${esc(batch.id)}">Повторить</button>` : '',
+      ].filter(Boolean).join('') || '<span class="muted">—</span>';
+      return `<tr>
+        <td data-label="Создана"><time class="mono">${esc(fmtDate(batch.createdAt))}</time><span class="sub mono">${esc(shortId(batch.id))}</span></td>
+        <td data-label="Команда"><span class="name">${esc(list[0]?.module || '—')}.${esc(list[0]?.action || '—')}</span><span class="sub">${esc(summary || 'нет получателей')}</span></td>
+        <td data-label="Режим"><code class="mono">${esc(batch.mode)}</code><span class="sub">${list.length} получ.</span></td>
+        <td data-label="Статус">${badge(batch.status)}<span class="bar bar--state" aria-hidden="true"><span style="width:${progress}%"></span></span><span class="sub mono">${done} / ${list.length}</span></td>
+        <td data-label="Дата завершения"><time class="mono">${esc(fmtDate(batch.completedAt))}</time></td>
+        <td data-label="Действия"><div class="row-actions">${controls}</div></td>
+      </tr>`;
+    }).join('');
+    return `${pageHead('Управление', 'Команды', 'Групповые операции, состояние доставки и результаты по получателям.', actions)}
+      <div class="stats" role="list" aria-label="Сводка по командам">
+        ${stat('Всего групп', batches.length, 'загружено последних 100')}
+        ${stat('Выполняются', running, 'queued / running')}
+        ${stat('Успешно', good, 'все получатели ответили')}
+        ${stat('Требуют внимания', needAttention, 'failed / partial / unknown')}
+      </div>
+      <div class="section-head"><h2>Последние группы</h2><p class="section-note">Результаты обновляются кнопкой «Обновить». Для экранных снимков и процессов выбирайте режим immediate.</p></div>
+      ${batches.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Создана</th><th>Команда</th><th>Режим</th><th>Статус</th><th>Завершено</th><th>Действия</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Команд пока нет. Создайте первую групповую операцию.')}`;
+  }
+
+  function renderPolicies() {
+    const policies = ctx.data.policies;
+    const actions = '<button class="btn btn-primary" type="button" data-action="new-policy">Новая политика</button><button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>';
+    const cards = policies.map(policy => {
+      const description = policy.description || 'Без описания';
+      return `<article class="room-card">
+        <div class="room-head"><span class="room-no">${esc(policy.type)}</span><span class="state state--muted">v${esc(policy.currentRevision)}</span></div>
+        <h3 class="room-name">${esc(policy.name)}</h3>
+        <p class="room-desc">${esc(description)}</p>
+        <dl class="room-facts">
+          <div><dt>схема</dt><dd>${esc(policy.schemaVersion ?? '—')}</dd></div>
+          <div><dt>обновлена</dt><dd>${esc(fmtDate(policy.updatedAt))}</dd></div>
+          <div><dt>sha256</dt><dd>${esc((policy.sha256 || '').slice(0, 12) || '—')}…</dd></div>
+        </dl>
+        <p class="panel-footnote" style="margin-top:14px">Параметры и назначения доступны через API политик.</p>
+      </article>`;
+    }).join('');
+    return `${pageHead('Управление', 'Политики', 'Редакции политик и параметры, которые сервер синхронизирует с агентами ПК.', actions)}
+      <div class="stats stats--3" role="list" aria-label="Сводка по политикам">
+        ${stat('Политики', policies.length, 'в реестре')}
+        ${stat('Редакции', policies.reduce((sum, policy) => sum + (policy.currentRevision || 0), 0), 'суммарно')}
+        ${stat('Типы', new Set(policies.map(policy => policy.type)).size, 'различных типов')}
+      </div>
+      <div class="section-head"><h2>Реестр политик</h2><p class="section-note">Желаемое состояние и отчёты агентов меняются через API; карточка показывает текущую редакцию.</p></div>
+      ${policies.length ? `<div class="room-grid">${cards}</div>` : empty('Политик пока нет. Создайте первую политику.')}`;
+  }
+
+  function renderFiles() {
+    const files = ctx.data.files;
+    const actions = '<button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>';
+    const rows = files.map(file => {
+      const progress = file.sizeBytes ? Math.min(100, Math.round(file.bytesDone * 100 / file.sizeBytes)) : 0;
+      return `<tr>
+        <td data-label="Файл"><span class="name">${esc(file.fileName)}</span><span class="sub mono">${esc(shortId(file.id))}</span></td>
+        <td data-label="Маршрут"><span class="name">${esc(pcName(file.senderWorkstationId))} → ${esc(pcName(file.recipientWorkstationId))}</span><span class="sub mono">${esc(file.transport)}</span></td>
+        <td data-label="Размер">${esc(size(file.sizeBytes))}<span class="sub">${esc(fmtDate(file.createdAt))}</span></td>
+        <td data-label="Статус">${badge(file.status)}<span class="bar bar--state" aria-hidden="true"><span style="width:${progress}%"></span></span><span class="sub mono">${progress}%</span></td>
+        <td data-label="Хранить до"><time class="mono">${esc(fmtDate(file.expiresAt))}</time></td>
+      </tr>`;
+    }).join('');
+    return `${pageHead('Управление', 'Файлы', 'Передачи файлов между рабочими станциями: транспорт, прогресс и срок временного хранения.', actions)}
+      <div class="stats stats--3" role="list" aria-label="Сводка по файлам">
+        ${stat('Передачи', files.length, 'в списке')}
+        ${stat('Завершено', files.filter(file => file.status === 'completed').length, 'успешные передачи')}
+        ${stat('Активные', files.filter(file => ['awaiting_upload', 'awaiting_lan', 'ready', 'downloading', 'transferring', 'uploading'].includes(file.status)).length, 'ещё выполняются')}
+      </div>
+      <div class="section-head"><h2>Передачи файлов</h2><p class="section-note">Новые передачи создаются через API или агентом ПК; панель показывает их состояние.</p></div>
+      ${files.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Файл</th><th>Маршрут</th><th>Размер</th><th>Статус</th><th>Хранить до</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Передач файлов пока нет.')}`;
+  }
+
+  function auditBadge(result) {
+    const map = { success: 'state--ok', failed: 'state--warn', failure: 'state--warn', warning: 'state--warn', requested: 'state--pending' };
+    const text = { success: 'успешно', failed: 'ошибка', failure: 'ошибка', warning: 'предупреждение', requested: 'запрошено' }[result] || result || '—';
+    return `<span class="state ${map[result] || 'state--muted'}">${esc(text)}</span>`;
+  }
+
+  function renderJournal() {
+    if (ctx.user.role !== 'admin') return pageHead('Наблюдение', 'Журнал', 'Журнал аудита доступен только администратору.');
+    const audits = ctx.data.audits || [];
+    const rows = audits.map(item => {
+      const actor = item.actorType === 'user' ? (item.actorId ? userName(item.actorId) : 'пользователь') : item.actorType;
+      const target = item.targetType ? `${item.targetType}: ${shortId(item.targetId)}` : '—';
+      return `<tr>
+        <td data-label="Время"><time class="mono">${esc(fmtDate(item.at))}</time></td>
+        <td data-label="Кто"><span class="name">${esc(actor)}</span><span class="sub">${esc(item.actorRole || item.actorType)}</span></td>
+        <td data-label="Действие"><code class="mono">${esc(item.action)}</code><span class="sub">${esc(target)}</span></td>
+        <td data-label="Результат">${auditBadge(item.result)}${item.error ? `<span class="sub">${esc(item.error)}</span>` : ''}</td>
+      </tr>`;
+    }).join('');
+    return `${pageHead('Наблюдение', 'Журнал', 'Последние действия пользователей и агентов. Новые записи сверху.', '<button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>')}
+      <div class="section-head"><h2>Аудит</h2><p class="section-note">Записываются вход, регистрация ПК, команды, политики, файлы и изменения настроек.</p></div>
+      ${audits.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Результат</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Записей аудита пока нет.')}`;
+  }
+
+  function render() {
+    if (!ctx.user) return;
+    const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, journal: renderJournal };
+    el('loading-note').hidden = true;
+    el('view-root').innerHTML = (renderers[ctx.view] || renderClassrooms)();
+    el('page-foot').textContent = `Classroom Server 1.1 · ${ctx.user.displayName || ctx.user.username} · ${roleText(ctx.user.role)}`;
+  }
+
+  function newKey(prefix) {
+    const value = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    return prefix + '-' + value;
+  }
+
+  function attachModalForm(handler) {
+    const form = el('modal-form');
+    if (!form) return;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const submit = form.querySelector('button[type="submit"]');
+      const errorNode = form.querySelector('.form-error');
+      if (submit) submit.disabled = true;
+      if (errorNode) errorNode.hidden = true;
+      try {
+        const message = await handler(form);
+        if (message) {
+          closeModal();
+          toast(message);
+          await loadAll(true);
+        }
+      } catch (error) {
+        if (errorNode) { errorNode.hidden = false; errorNode.textContent = error.message; }
+        else toast(error.message, true);
+      } finally {
+        if (submit) submit.disabled = false;
+      }
+    });
+  }
+
+  function modalActions(label = 'Сохранить', extra = '') {
+    return `<p class="form-error" role="alert" hidden></p><div class="modal-actions">${extra}<button class="btn btn-secondary" type="button" data-close-modal>Отмена</button><button class="btn btn-primary" type="submit">${esc(label)}</button></div>`;
+  }
+
+  function showClassroomModal() {
+    modalBase('Новая аудитория', 'Название, номер и размеры рабочей области.', `<form id="modal-form">
+      <div class="field"><label for="room-name">Название</label><input id="room-name" name="name" type="text" maxlength="128" required placeholder="Информатика"></div>
+      <div class="field"><label for="room-number">Номер</label><input id="room-number" name="number" type="text" maxlength="32" required placeholder="204"></div>
+      <div class="field-row">
+        <div class="field"><label for="room-width">Ширина</label><input id="room-width" name="width" type="number" min="100" max="10000" value="1200" required></div>
+        <div class="field"><label for="room-height">Высота</label><input id="room-height" name="height" type="number" min="100" max="10000" value="800" required></div>
+      </div>
+      <p class="form-hint">После создания аудитория сразу появится в реестре. Раскладку можно менять через API.</p>
+      ${modalActions('Создать')}
+    </form>`);
+    attachModalForm(async form => {
+      const data = new FormData(form);
+      await api('classrooms', {
+        method: 'POST',
+        body: { name: String(data.get('name') || '').trim(), number: String(data.get('number') || '').trim(), width: Number(data.get('width')), height: Number(data.get('height')), layout: { objects: [] } },
+      });
+      return 'Аудитория создана';
+    });
+  }
+
+  function showCommandModal() {
+    const pcs = ctx.data.workstations.filter(pc => pc.registrationStatus === 'active' && pc.adminStatus === 'active');
+    const rooms = ctx.data.classrooms;
+    const pcOptions = pcs.map(pc => `<option value="${esc(pc.id)}">${esc(pc.displayName || pc.name)}${pc.classroomId ? ' · ' + esc(roomName(pc.classroomId)) : ''}</option>`).join('');
+    const roomOptions = rooms.map(room => `<option value="${esc(room.id)}">${esc(room.number)} · ${esc(room.name)}</option>`).join('');
+    const requestKey = newKey('ui-command');
+    modalBase('Новая команда', 'Адресат, действие и режим доставки.', `<form id="modal-form">
+      <div class="field"><label for="cmd-pcs">ПК</label><select id="cmd-pcs" multiple size="5" ${pcs.length ? '' : 'disabled'}>${pcOptions || '<option disabled>Нет активных ПК</option>'}</select><p class="form-hint">Можно выбрать несколько — Ctrl или Shift.</p></div>
+      <div class="field"><label for="cmd-rooms">Аудитории</label><select id="cmd-rooms" multiple size="4" ${rooms.length ? '' : 'disabled'}>${roomOptions || '<option disabled>Нет аудиторий</option>'}</select></div>
+      <div class="field"><label class="check"><input id="cmd-all" type="checkbox"> Все доступные аудитории</label></div>
+      <div class="field-row">
+        <div class="field"><label for="cmd-module">Модуль</label><input id="cmd-module" name="module" type="text" value="test" maxlength="64" required></div>
+        <div class="field"><label for="cmd-action">Действие</label><input id="cmd-action" name="action" type="text" value="ping" maxlength="96" required></div>
+      </div>
+      <div class="field"><label for="cmd-params">Параметры JSON</label><textarea id="cmd-params" name="parameters" spellcheck="false">{}</textarea></div>
+      <div class="field-row">
+        <div class="field"><label for="cmd-mode">Режим</label><select id="cmd-mode" name="mode"><option value="immediate">immediate</option><option value="deferred">deferred</option></select></div>
+        <div class="field"><label for="cmd-ttl">Срок, секунд</label><input id="cmd-ttl" name="ttlSeconds" type="number" min="1" max="2592000" value="300" required></div>
+      </div>
+      <p class="form-hint">Преподавателю для изменения аудитории сначала нужно взять управление в разделе «Аудитории». Снимки экрана и процессов не откладываются.</p>
+      ${modalActions('Отправить')}
+    </form>`);
+    attachModalForm(async form => {
+      const pcsSelected = Array.from(el('cmd-pcs').selectedOptions).filter(option => option.value).map(option => option.value);
+      const roomsSelected = Array.from(el('cmd-rooms').selectedOptions).filter(option => option.value).map(option => option.value);
+      const allAllowed = el('cmd-all').checked;
+      if (!pcsSelected.length && !roomsSelected.length && !allAllowed) throw new Error('Выберите хотя бы один ПК, аудиторию или «Все доступные».');
+      let parameters;
+      try { parameters = JSON.parse(el('cmd-params').value || '{}'); }
+      catch { throw new Error('Параметры должны быть корректным JSON.'); }
+      if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object') throw new Error('Параметры должны быть JSON-объектом.');
+      const result = await api('commands', {
+        method: 'POST',
+        body: {
+          mode: el('cmd-mode').value, module: el('cmd-module').value.trim(), action: el('cmd-action').value.trim(), parameters,
+          targets: { workstationIds: pcsSelected, classroomIds: roomsSelected, allAllowed },
+          ttlSeconds: Number(el('cmd-ttl').value), idempotencyKey: requestKey,
+        },
+      });
+      setTimeout(() => { if (ctx.user && !el('modal').open) loadAll(true); }, 1500);
+      return `Команда создана: ${result.commands.length} получател${result.commands.length === 1 ? 'ь' : 'ей'}`;
+    });
+  }
+
+  function showPolicyModal() {
+    modalBase('Новая политика', 'Тип, имя и параметры JSON. Сервер сохранит первую редакцию.', `<form id="modal-form">
+      <div class="field"><label for="policy-type">Тип</label><input id="policy-type" name="type" type="text" maxlength="64" required placeholder="exam-mode"></div>
+      <div class="field"><label for="policy-name">Название</label><input id="policy-name" name="name" type="text" maxlength="128" required placeholder="Режим экзамена"></div>
+      <div class="field"><label for="policy-desc">Описание</label><input id="policy-desc" name="description" type="text" maxlength="2000" placeholder="Необязательно"></div>
+      <div class="field"><label for="policy-params">Параметры JSON</label><textarea id="policy-params" name="parameters" spellcheck="false">{}</textarea></div>
+      <p class="form-hint">Назначение на аудиторию или ПК выполняется через API политик. Сервер не интерпретирует правила — это делает модуль клиента.</p>
+      ${modalActions('Создать')}
+    </form>`);
+    attachModalForm(async form => {
+      let parameters;
+      try { parameters = JSON.parse(el('policy-params').value || '{}'); }
+      catch { throw new Error('Параметры должны быть корректным JSON.'); }
+      if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object') throw new Error('Параметры должны быть JSON-объектом.');
+      await api('policies', {
+        method: 'POST',
+        body: { type: el('policy-type').value.trim(), name: el('policy-name').value.trim(), description: el('policy-desc').value.trim(), parameters, schemaVersion: 1 },
+      });
+      return 'Политика создана';
+    });
+  }
+
+  function showRegistrationKeyModal() {
+    if (!ctx.data.classrooms.length) { toast('Сначала создайте аудиторию', true); return; }
+    const options = ctx.data.classrooms.map(room => `<option value="${esc(room.id)}">${esc(room.number)} · ${esc(room.name)}</option>`).join('');
+    modalBase('Ключ регистрации', 'Ключ активирует новый ПК в выбранной аудитории.', `<form id="modal-form">
+      <div class="field"><label for="key-room">Аудитория</label><select id="key-room" name="classroomId" required>${options}</select></div>
+      <div class="field-row">
+        <div class="field"><label for="key-ttl">Срок действия, секунд</label><input id="key-ttl" name="ttlSeconds" type="number" min="60" max="2592000" value="3600" required></div>
+        <div class="field"><label for="key-uses">Максимум ПК</label><input id="key-uses" name="maxUses" type="number" min="1" max="10000" value="1" required></div>
+      </div>
+      ${modalActions('Создать ключ')}
+    </form>`);
+    attachModalForm(async form => {
+      const result = await api('registration-keys', {
+        method: 'POST', body: { classroomId: el('key-room').value, ttlSeconds: Number(el('key-ttl').value), maxUses: Number(el('key-uses').value) },
+      });
+      el('modal-title').textContent = 'Ключ создан';
+      el('modal-subtitle').textContent = `Действует до ${fmtDate(result.expiresAt)} · максимум ${result.maxUses} ПК`;
+      el('modal-body').innerHTML = `<p class="lead">Передайте ключ агенту ПК. Он действует один раз на каждую активацию в пределах лимита.</p>
+        <pre class="code-box" id="new-registration-key">${esc(result.key)}</pre>
+        <div class="modal-actions"><button class="btn btn-secondary" type="button" data-copy-key="${esc(result.key)}">Скопировать</button><button class="btn btn-primary" type="button" data-close-modal>Готово</button></div>`;
+      return null;
+    });
+  }
+
+  function showApproveModal(pcId) {
+    const pc = ctx.data.workstations.find(item => item.id === pcId);
+    if (!pc) return;
+    if (!ctx.data.classrooms.length) { toast('Сначала создайте аудиторию', true); return; }
+    const options = ctx.data.classrooms.map(room => `<option value="${esc(room.id)}" ${room.id === pc.classroomId ? 'selected' : ''}>${esc(room.number)} · ${esc(room.name)}</option>`).join('');
+    modalBase('Подтвердить ПК', pc.displayName || pc.name, `<form id="modal-form">
+      <div class="field"><label for="approve-room">Аудитория</label><select id="approve-room" name="classroomId" required>${options}</select></div>
+      <p class="form-hint">После подтверждения ПК получит статус active. Агент должен подключиться и прислать client.hello.</p>
+      ${modalActions('Подтвердить')}
+    </form>`);
+    attachModalForm(async () => {
+      await api('workstations/' + encodeURIComponent(pcId) + '/approve', { method: 'POST', body: { classroomId: el('approve-room').value } });
+      return 'ПК подтверждён';
+    });
+  }
+
+  async function handleAction(action, data, button) {
+    if (!action) return;
+    if (action === 'pc-filter') { ctx.pcFilter = data.filter || 'all'; render(); return; }
+    if (action === 'refresh') { if (button) button.disabled = true; await loadAll(); if (button) button.disabled = false; return; }
+    if (action === 'new-classroom') { showClassroomModal(); return; }
+    if (action === 'new-command') { showCommandModal(); return; }
+    if (action === 'new-policy') { showPolicyModal(); return; }
+    if (action === 'registration-key') { showRegistrationKeyModal(); return; }
+    if (action === 'approve-pc') { showApproveModal(data.id); return; }
+    if (action === 'revoke-pc') {
+      const pc = ctx.data.workstations.find(item => item.id === data.id);
+      if (!pc || !confirm(`Отозвать доступ ПК «${pc.displayName || pc.name}»?`)) return;
+      await api('workstations/' + encodeURIComponent(pc.id), { method: 'PATCH', body: { registrationStatus: 'revoked' } });
+      toast('Доступ ПК отозван');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'enable-pc') {
+      await api('workstations/' + encodeURIComponent(data.id), { method: 'PATCH', body: { registrationStatus: 'active', adminStatus: 'active' } });
+      toast('Доступ ПК разрешён');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'acquire-lease') {
+      await api('classrooms/' + encodeURIComponent(data.id) + '/lease', { method: 'POST', body: { ttlSeconds: 300 } });
+      toast('Управление аудиторией получено на 5 минут');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'release-lease') {
+      await api('classrooms/' + encodeURIComponent(data.id) + '/lease', { method: 'DELETE' });
+      toast('Управление аудиторией освобождено');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'force-release') {
+      if (!confirm('Снять аренду аудитории с преподавателя?')) return;
+      await api('classrooms/' + encodeURIComponent(data.id) + '/lease/force-release', { method: 'POST' });
+      toast('Аренда снята');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'cancel-batch') {
+      if (!confirm('Отменить незавершённые команды этой группы?')) return;
+      const result = await api('batches/' + encodeURIComponent(data.id) + '/cancel', { method: 'POST' });
+      toast(result.errors?.length ? `Отменено: ${result.cancelled}; не удалось: ${result.errors.length}` : `Отменено команд: ${result.cancelled}`);
+      await loadAll(true);
+      return;
+    }
+    if (action === 'retry-batch') {
+      if (!confirm('Повторить неуспешные команды этой группы?')) return;
+      await api('batches/' + encodeURIComponent(data.id) + '/retry', { method: 'POST', body: { idempotencyKey: newKey('ui-retry') } });
+      toast('Повторная группа создана');
+      await loadAll(true);
+      return;
+    }
+  }
+
+  function bindStaticHandlers() {
+    el('login-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = el('login-submit');
+      const error = el('login-error');
+      error.hidden = true;
+      button.disabled = true;
+      try {
+        const result = await api('auth/login', { method: 'POST', anon: true, body: { username: el('login-user').value.trim(), password: el('login-pass').value } });
+        ctx.auth = result.token;
+        sessionStorage.setItem(AUTH_KEY, result.token);
+        ctx.user = result.user;
+        await enterApp();
+      } catch (failure) {
+        error.hidden = false;
+        error.textContent = failure.message;
+        el('login-pass').focus();
+      } finally {
+        button.disabled = false;
+      }
+    });
+    el('logout-button').addEventListener('click', async () => {
+      try { await api('auth/logout', { method: 'POST' }); } catch { /* сессия уже могла истечь */ }
+      ctx.auth = '';
+      ctx.user = null;
+      sessionStorage.removeItem(AUTH_KEY);
+      showLogin('Вы вышли из системы.');
+    });
+    el('view-root').addEventListener('click', async event => {
+      const copy = event.target.closest('[data-copy-key]');
+      if (copy) {
+        try { await navigator.clipboard.writeText(copy.dataset.copyKey); toast('Ключ скопирован'); }
+        catch { toast('Не удалось скопировать ключ', true); }
+        return;
+      }
+      const button = event.target.closest('[data-action]');
+      if (!button) return;
+      try { await handleAction(button.dataset.action, button.dataset, button); }
+      catch (failure) { toast(failure.message, true); }
+    });
+    el('modal').addEventListener('click', async event => {
+      const copy = event.target.closest('[data-copy-key]');
+      if (copy) {
+        try { await navigator.clipboard.writeText(copy.dataset.copyKey); toast('Ключ скопирован'); }
+        catch { toast('Не удалось скопировать ключ', true); }
+        return;
+      }
+      if (event.target === el('modal') || event.target.closest('[data-close-modal]')) closeModal();
+    });
+    window.addEventListener('hashchange', () => {
+      if (!ctx.user) return;
+      const requested = location.hash.slice(1);
+      setView(allowedViews().includes(requested) ? requested : 'classrooms');
+    });
+    setInterval(() => {
+      if (!ctx.user || ctx.busy || el('modal').open || document.visibilityState !== 'visible') return;
+      if (ctx.view === 'workstations' || ctx.view === 'commands' || ctx.view === 'files') loadAll(true);
+    }, 8000);
+  }
+
+  async function initialize() {
+    bindStaticHandlers();
+    if (!ctx.auth) { showLogin(); return; }
+    try {
+      const me = await api('auth/me');
+      if (me.kind !== 'user' || !me.user) throw new Error('Нужен вход пользователя');
+      ctx.user = me.user;
+      await enterApp();
+    } catch (failure) {
+      ctx.auth = '';
+      sessionStorage.removeItem(AUTH_KEY);
+      showLogin(failure.code === 'AUTH_INVALID' ? 'Сессия истекла. Войдите снова.' : '');
+    }
+  }
+
+  initialize();
+})();

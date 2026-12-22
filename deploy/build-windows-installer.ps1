@@ -19,9 +19,10 @@ New-Item -ItemType Directory -Force -Path (Join-Path $payload "docs") | Out-Null
 Copy-Item -LiteralPath (Join-Path $publish "Classroom.Host.exe") -Destination $payload
 Copy-Item -LiteralPath (Join-Path $publish "e_sqlite3.dll") -Destination $payload
 Copy-Item -LiteralPath (Join-Path $root "README.md") -Destination $payload
+Copy-Item -LiteralPath (Join-Path $publish "wwwroot") -Destination $payload -Recurse
 Copy-Item -LiteralPath (Join-Path $root "docs/ui-preview.html"), (Join-Path $root "docs/ui-preview.png") -Destination (Join-Path $payload "docs")
 $run = Get-Content -LiteralPath (Join-Path $root "packaging/windows/run.cmd") -Raw
 [IO.File]::WriteAllText((Join-Path $payload "run.cmd"), ($run -replace "(?<!`r)`n", "`r`n"), [Text.UTF8Encoding]::new($false))
 & $iscc (Join-Path $root "packaging/windows/ClassroomServer.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC завершился с ошибкой" }
-Write-Host "Installer: $(Join-Path $root 'dist/ClassroomServerSetup-1.0.0.exe')"
+Write-Host "Installer: $(Join-Path $root 'dist/ClassroomServerSetup-1.1.0.exe')"

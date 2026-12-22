@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Classroom Server</title>
+<meta name="description" content="Панель управления Classroom Server.">
+<link rel="stylesheet" href="app.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Перейти к содержимому</a>
+
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-room" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-command" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+  <symbol id="i-policy" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 2.9 8.2 7 10 4.1-1.8 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 24 24"><path d="M6 4h11a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2V4Z"/><path d="M6 17a2 2 0 0 1 2-2h11"/><path d="M10 8h5M10 11h3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<section class="login-shell" id="login-screen" aria-label="Вход">
+  <div class="login-side">
+    <a class="brand" href="#">
+      <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-room"></use></svg></span>
+      <span class="brand-text">
+        <span class="brand-title">Classroom Server</span>
+        <span class="brand-sub">локальный сервер кабинета</span>
+      </span>
+    </a>
+    <div class="foot-rule" aria-hidden="true"></div>
+    <p class="foot-title">Панель управления</p>
+    <p class="foot-text">Аудитории, рабочие станции, команды и журнал сервера.</p>
+    <p class="foot-meta">протокол 1.0 · WSS /ws</p>
+  </div>
+  <div class="login-main">
+    <form class="panel login-panel" id="login-form">
+      <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Вход</p>
+      <h1>Classroom Server</h1>
+      <p class="lead">Войдите учётной записью администратора или преподавателя.</p>
+      <div class="field">
+        <label for="login-user">Логин</label>
+        <input id="login-user" name="username" type="text" autocomplete="username" value="admin" required>
+      </div>
+      <div class="field">
+        <label for="login-pass">Пароль</label>
+        <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary btn-full" type="submit" id="login-submit">Войти</button>
+      <p class="form-hint">Пароль администратора после установки создаётся в файле <code>data/bootstrap-admin-password.txt</code> рядом с сервером.</p>
+      <p class="login-error" id="login-error" role="alert" hidden></p>
+    </form>
+  </div>
+</section>
+
+<div class="app" id="app-shell" hidden>
+  <aside class="sidebar" aria-label="Боковая навигация">
+    <a class="brand" href="#classrooms">
+      <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-room"></use></svg></span>
+      <span class="brand-text">
+        <span class="brand-title">Classroom Server</span>
+        <span class="brand-sub">локальный сервер кабинета</span>
+      </span>
+    </a>
+    <nav class="nav" aria-label="Разделы">
+      <div class="nav-group">
+        <p class="nav-label">Контур</p>
+        <a class="nav-link" href="#classrooms" data-nav="classrooms">
+          <svg class="icon" aria-hidden="true"><use href="#i-room"></use></svg><span>Аудитории</span><span class="nav-count" id="count-classrooms"></span>
+        </a>
+        <a class="nav-link" href="#workstations" data-nav="workstations">
+          <svg class="icon" aria-hidden="true"><use href="#i-pc"></use></svg><span>ПК</span><span class="nav-count" id="count-workstations"></span>
+        </a>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Управление</p>
+        <a class="nav-link" href="#commands" data-nav="commands">
+          <svg class="icon" aria-hidden="true"><use href="#i-command"></use></svg><span>Команды</span><span class="nav-count" id="count-commands"></span>
+        </a>
+        <a class="nav-link" href="#policies" data-nav="policies">
+          <svg class="icon" aria-hidden="true"><use href="#i-policy"></use></svg><span>Политики</span><span class="nav-count" id="count-policies"></span>
+        </a>
+        <a class="nav-link" href="#files" data-nav="files">
+          <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span>Файлы</span><span class="nav-count" id="count-files"></span>
+        </a>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">Наблюдение</p>
+        <a class="nav-link" href="#journal" data-nav="journal" id="nav-journal">
+          <svg class="icon" aria-hidden="true"><use href="#i-journal"></use></svg><span>Журнал</span>
+        </a>
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="foot-rule" aria-hidden="true"></div>
+      <p class="side-user" id="side-user">—</p>
+      <p class="foot-text" id="side-role">—</p>
+      <button class="side-logout" type="button" id="logout-button">Выйти</button>
+      <p class="foot-meta">протокол 1.0 · WSS /ws</p>
+    </div>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <p class="crumbs"><span class="crumb-root">Classroom Server</span><span class="crumb-sep" aria-hidden="true">/</span><span id="crumb-current">Аудитории</span></p>
+      <div class="topbar-meta">
+        <span class="demo-tag live-tag"><span class="live-mark" aria-hidden="true"></span><span id="api-status">API подключён</span></span>
+        <span class="snapshot" id="snapshot-time">—</span>
+      </div>
+    </header>
+    <main class="main" id="main" tabindex="-1">
+      <div class="loading-note" id="loading-note">Загрузка данных…</div>
+      <div id="view-root"></div>
+    </main>
+    <footer class="page-foot" id="page-foot">Classroom Server 1.0 · локальный экземпляр</footer>
+  </div>
+</div>
+
+<dialog class="modal" id="modal" aria-labelledby="modal-title">
+  <div class="modal-head">
+    <h2 id="modal-title">—</h2>
+    <p id="modal-subtitle"></p>
+  </div>
+  <div class="modal-body" id="modal-body"></div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript>Для панели управления нужен JavaScript.</noscript>
+</body>
+</html>

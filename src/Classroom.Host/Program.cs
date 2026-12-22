@@ -8,6 +8,7 @@ using Classroom.Host;
 using Classroom.Manager;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.FileProviders;
 
 var env = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
     .ToDictionary(e => e.Key.ToString()!, e => e.Value?.ToString(), StringComparer.OrdinalIgnoreCase);
@@ -131,6 +132,27 @@ app.Use(async (context, next) =>
 });
 app.UseRateLimiter();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
+
+var uiRoot = new[]
+{
+    Path.Combine(AppContext.BaseDirectory, "wwwroot"),
+    Path.Combine(builder.Environment.ContentRootPath, "wwwroot"),
+}.FirstOrDefault(Directory.Exists);
+if (uiRoot is not null)
+{
+    var uiFiles = new PhysicalFileProvider(uiRoot);
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = uiFiles, RequestPath = "/ui" });
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.Value is "/ui" or "/ui/")
+        {
+            context.Response.ContentType = "text/html; charset=utf-8";
+            await context.Response.SendFileAsync(Path.Combine(uiRoot, "index.html"));
+            return;
+        }
+        await next(context);
+    });
+}
 
 app.MapGet("/", () => Results.Json(new
 {

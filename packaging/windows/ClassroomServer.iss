@@ -1,5 +1,5 @@
 #define AppName "Classroom Server"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppPublisher "IgorKob"
 
 [Setup]
@@ -21,7 +21,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 UninstallDisplayIcon={app}\Classroom.Host.exe
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.1.0.0
 VersionInfoProductName={#AppName}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription=Classroom Server installer
@@ -38,7 +38,6 @@ Source: "..\..\artifacts\windows-payload\*"; DestDir: "{app}"; Flags: ignorevers
 
 [Icons]
 Name: "{group}\Classroom Server"; Filename: "{app}\run.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\Classroom.Host.exe"
-Name: "{group}\Макет интерфейса"; Filename: "{app}\docs\ui-preview.html"
 Name: "{group}\README"; Filename: "{app}\README.md"
 Name: "{autodesktop}\Classroom Server"; Filename: "{app}\run.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\Classroom.Host.exe"; Tasks: desktopicon
 

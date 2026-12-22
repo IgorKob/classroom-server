@@ -2,21 +2,31 @@
 
 Сервер управления учебными ПК: аудитории и аренда, регистрация ПК, команды, файлы, политики, телеметрия, события и журнал аудита. Один процесс ASP.NET Core (.NET 10), SQLite, REST `/api/v1` и WebSocket `/ws`.
 
-В репозитории нет веб-интерфейса и готового агента ПК. `docs/ui-preview.html` — статический макет без подключения к API. `Classroom.TestClient` — смоук-клиент, который для проверки играет роль агента ПК.
+Встроенная панель управления доступна на `http://127.0.0.1:7443/ui` после запуска сервера. `docs/ui-preview.html` — исходный статический макет с примерными данными, по которому собрана панель. Готового агента ПК нет; `Classroom.TestClient` — смоук-клиент, который для проверки играет его роль.
 
 ## Быстрая установка (Windows)
 
-Скачайте [ClassroomServerSetup-1.0.0.exe](dist/ClassroomServerSetup-1.0.0.exe) или файл из [GitHub Releases](https://github.com/IgorKob/classroom-server/releases/latest) и запустите его.
+Скачайте [ClassroomServerSetup-1.1.0.exe](dist/ClassroomServerSetup-1.1.0.exe) или файл из [GitHub Releases](https://github.com/IgorKob/classroom-server/releases/latest) и запустите его.
 
-Установщик ставит сервер в `%LOCALAPPDATA%\Programs\Classroom Server`, создаёт ярлыки в меню «Пуск» и, по желанию, на рабочем столе. Ярлык **Classroom Server** запускает локальный сервер на `http://127.0.0.1:7443` (HTTP только на loopback). Ярлык **Макет интерфейса** открывает статический макет. Установщик не подписан, поэтому SmartScreen может показать предупреждение.
+Установщик ставит сервер в `%LOCALAPPDATA%\Programs\Classroom Server`, создаёт ярлыки в меню «Пуск» и, по желанию, на рабочем столе. Ярлык **Classroom Server** запускает локальный сервер на `http://127.0.0.1:7443` (HTTP только на loopback) и открывает панель управления в браузере. Окно сервера остаётся открытым; его закрытие останавливает сервер. Установщик не подписан, поэтому SmartScreen может показать предупреждение.
 
 При первом запуске создаётся администратор `admin`; пароль генерируется и записывается в `data\bootstrap-admin-password.txt` рядом с установленным сервером. Путь к файлу печатается в консоли. Закрыть сервер — `Ctrl+C` в этом окне. Удаление — через «Установленные приложения» Windows; каталог `data` с БД и паролем остаётся. Для HTTPS/LAN используйте настройку из [docs/OPERATIONS.md](docs/OPERATIONS.md), а не локальный HTTP-ярлык.
+
+Если установлена старая версия 1.0.0 без панели, закройте окно её сервера перед запуском установщика 1.1.0. Каталог `data` и пароль сохранятся.
 
 Пересобрать установщик из исходников (нужен Inno Setup 6):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy/build-windows-installer.ps1
 ```
+
+## Веб-панель
+
+Панель открывается по адресу `http://127.0.0.1:7443/ui` (на VPS — `https://<host>:7443/ui`). Вход — учётной записью из таблицы `users`; токен хранится в `sessionStorage` вкладки.
+
+Разделы: аудитории с арендой, ПК с фильтрами и подтверждением, команды с созданием и повтором групп, политики, файлы, журнал аудита (только администратор). Администратор может создавать аудитории, ключи регистрации и новые команды; преподаватель видит назначенные аудитории и может брать/освобождать управление.
+
+Панель работает через REST `/api/v1` и периодически обновляет ПК, команды и файлы. Она не открывает браузерный WebSocket и не заменяет API: назначение политик, правка раскладок, загрузка файлов и телеметрия остаются доступны через API и агент ПК.
 
 ## Состав
 
@@ -25,13 +35,14 @@ powershell -ExecutionPolicy Bypass -File deploy/build-windows-installer.ps1
 | `src/Classroom.Contracts` | Конверт и версия протокола, canonical JSON и SHA-256, общие исключения |
 | `src/Classroom.Manager` | SQLite-хранилище, baseline-схема, запросы, резервная копия БД |
 | `src/Classroom.Core` | Доменная логика: вход, аудитории, ПК, аренда, команды, файлы, политики, события, телеметрия, retention |
-| `src/Classroom.Host` | Kestrel, REST-эндпоинты, WebSocket `/ws`, rate limit, фоновое обслуживание |
+| `src/Classroom.Host` | Kestrel, REST-эндпоинты, WebSocket `/ws`, веб-панель `/ui`, rate limit, фоновое обслуживание |
+| `src/Classroom.Host/wwwroot` | Исходники встроенной панели управления |
 | `src/Classroom.TestClient` | Смоук-клиент: вход, регистрация ПК, WS, команда `test.ping` |
 | `src/Classroom.LoadTest` | Нагрузочный WSS-клиент: N агентов ПК, регистрация и `test.ping`; см. `src/Classroom.LoadTest/README.md` |
 | `tests/Classroom.Tests` | xUnit-тесты Core/Manager на временной SQLite |
 | `deploy` | systemd unit, пример env, Linux publish, сборка Windows-установщика, публичный CA-сертификат |
 | `packaging/windows` | Inno Setup script и launcher `run.cmd` |
-| `dist` | собранный установщик `ClassroomServerSetup-1.0.0.exe` |
+| `dist` | собранный установщик `ClassroomServerSetup-1.1.0.exe` |
 | `docs` | Протокол, эксплуатация, UI-макет |
 
 ## Требования
@@ -114,6 +125,7 @@ pwsh ./deploy/publish.ps1
 - [docs/PROTOCOL.md](docs/PROTOCOL.md) — REST `/api/v1`, WebSocket `/ws`, конверт, авторизация, команды, файлы, политики, телеметрия, ошибки.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — systemd, TLS, переменные окружения, бэкапы, retention, обновление и откат.
 - [docs/UI.md](docs/UI.md) — назначение, структура и ограничения статического макета.
+- [docs/ui-live.png](docs/ui-live.png) — снимок работающей панели `/ui` с подключённым API.
 - [docs/ui-preview.html](docs/ui-preview.html) — макет: аудитории, ПК, команды, политики, файлы, журнал. Открывается как локальный файл, без CDN и сети.
 - [docs/ui-preview.png](docs/ui-preview.png) — снимок макета 1440×1000.
 - [docs/DEPLOYED.md](docs/DEPLOYED.md) — что и куда развёрнуто, где пароль администратора и резервная копия прототипа.
@@ -123,7 +135,7 @@ pwsh ./deploy/publish.ps1
 
 - Один экземпляр на БД: соединения WS, ожидания телеметрии и политик хранятся в памяти процесса. Кластер и горизонтальное масштабирование не поддерживаются.
 - CORS и `UseForwardedHeaders` не настроены. Браузер с другого origin и обратный прокси с подменой схемы/IP требуют доработки.
-- Браузерный `WebSocket` не умеет передавать `Authorization`; сервер не принимает токен в query. Веб-клиент к `/ws` потребует прокси или доработки.
-- Веб-интерфейса, установщика и Windows-службы в репозитории нет.
+- Браузерный `WebSocket` не умеет передавать `Authorization`; сервер не принимает токен в query. Панель `/ui` использует REST, а не браузерный WSS.
+- Windows-службы и контейнеров в репозитории нет; установщик запускает сервер в консольном окне.
 - Агент ПК не входит в поставку: протокол WS описан в [docs/PROTOCOL.md](docs/PROTOCOL.md), роль агента в смоуке исполняет `Classroom.TestClient`.
 - `core.signing_secret` хранится в БД и не возвращается через `/api/v1/settings`; менять его через API нельзя. Подробнее — в [docs/OPERATIONS.md](docs/OPERATIONS.md).
