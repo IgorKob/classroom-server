@@ -197,6 +197,7 @@ app.MapGet("/readyz", (ServerCore service) =>
 });
 
 Endpoints.MapIdentity(app);
+Endpoints.MapStudents(app);
 Endpoints.MapControl(app);
 Endpoints.MapFiles(app);
 Endpoints.MapActivity(app);

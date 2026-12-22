@@ -4,6 +4,14 @@ public sealed record UserRecord(
     string Id, string Username, string DisplayName, string Role, string Status, string PasswordHash,
     long CreatedAt, long UpdatedAt, long? LastLoginAt, long? DeletedAt, int Version);
 
+public sealed record StudentRecord(
+    string Id, string Username, string DisplayName, string Status, string PasswordHash,
+    long CreatedAt, long UpdatedAt, long? LastLoginAt, string? CreatedBy, long? DeletedAt, int Version);
+
+public sealed record StudentSessionRecord(
+    string Id, string StudentId, string TokenHash, long CreatedAt, long ExpiresAt, long LastSeenAt,
+    long? RevokedAt, string? Ip, string? ClientVersion);
+
 public sealed record SessionRecord(
     string Id, string UserId, string TokenHash, string? RefreshHash, long CreatedAt, long ExpiresAt,
     long? RevokedAt, long LastSeenAt, string? Ip, string? ClientVersion);

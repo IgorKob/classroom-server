@@ -107,7 +107,7 @@ public sealed partial class ServerCore
         if (role is not ("admin" or "teacher")) throw new ProtocolException("VALIDATION_ERROR", "Роль: admin или teacher");
         var value = body.RequiredText("password");
         RequirePassword(value);
-        if (_store.GetUserByUsername(username) is not null)
+        if (_store.GetUserByUsername(username) is not null || _store.GetStudentByUsername(username) is not null)
             throw new ProtocolException("CONFLICT", "Такой логин уже используется");
         var classroomIds = body.Texts("classroomIds").ToList();
         ValidateClassroomsExist(classroomIds);

@@ -7,7 +7,7 @@
     auth: sessionStorage.getItem(AUTH_KEY) || '',
     user: null,
     view: 'classrooms',
-    data: { classrooms: [], workstations: [], batches: [], policies: [], files: [], audits: [], users: [], leases: {} },
+    data: { classrooms: [], workstations: [], batches: [], policies: [], files: [], audits: [], users: [], students: [], studentLogins: [], leases: {} },
     pcFilter: 'all',
     busy: false,
     toastTimer: 0,
@@ -49,7 +49,7 @@
   const stateLabel = status => statusText[status] || status || '—';
   const badge = status => `<span class="state ${stateClass(status)}">${esc(stateLabel(status))} <span class="raw">${esc(status || '')}</span></span>`;
 
-  const roleText = role => role === 'admin' ? 'Администратор' : 'Преподаватель';
+  const roleText = role => ({ admin: 'Администратор', teacher: 'Преподаватель', student: 'Студент' }[role] || role);
 
   function toast(message, isError = false) {
     const node = el('toast');
@@ -106,8 +106,9 @@
     el('app-shell').hidden = false;
     el('side-user').textContent = ctx.user.displayName || ctx.user.username || ctx.user.id;
     el('nav-journal').hidden = ctx.user.role !== 'admin';
+    el('nav-students').hidden = ctx.user.role !== 'admin';
     const requested = location.hash.slice(1);
-    const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'journal']
+    const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'journal']
       : ['classrooms', 'workstations', 'commands', 'policies', 'files'];
     ctx.view = allowed.includes(requested) ? requested : 'classrooms';
     applyNav();
@@ -115,7 +116,7 @@
   }
 
   function allowedViews() {
-    return ctx.user?.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'journal']
+    return ctx.user?.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'journal']
       : ['classrooms', 'workstations', 'commands', 'policies', 'files'];
   }
 
@@ -125,7 +126,7 @@
       else link.removeAttribute('aria-current');
     });
     el('crumb-current').textContent = {
-      classrooms: 'Аудитории', workstations: 'ПК', commands: 'Команды', policies: 'Политики', files: 'Файлы', journal: 'Журнал',
+      classrooms: 'Аудитории', workstations: 'ПК', commands: 'Команды', policies: 'Политики', files: 'Файлы', students: 'Студенты', journal: 'Журнал',
     }[ctx.view] || 'Аудитории';
   }
 
@@ -148,6 +149,7 @@
     setCount('count-commands', ctx.data.batches.length);
     setCount('count-policies', ctx.data.policies.length);
     setCount('count-files', ctx.data.files.length);
+    setCount('count-students', ctx.data.students.length);
   }
 
   async function loadAll(silent = false) {
@@ -165,7 +167,12 @@
       }));
       let audits = [];
       if (ctx.user.role === 'admin') audits = await api('audit?limit=200');
-      ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, leases };
+      let students = [];
+      let studentLogins = [];
+      if (ctx.user.role === 'admin') {
+        [students, studentLogins] = await Promise.all([api('students'), api('students/logins?limit=100')]);
+      }
+      ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, students, studentLogins, leases };
       el('api-status').textContent = 'API подключён';
       el('api-mark').classList.remove('live-mark--down');
       updateCounts();
@@ -443,9 +450,58 @@
       ${audits.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Результат</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Записей аудита пока нет.')}`;
   }
 
+  function renderStudents() {
+    if (ctx.user.role !== 'admin') return pageHead('Студенты');
+    const students = ctx.data.students || [];
+    const logins = ctx.data.studentLogins || [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const successful = logins.filter(item => item.result === 'success');
+    const todayCount = successful.filter(item => item.at >= today.getTime()).length;
+    const activeSessions = students.filter(item => item.activeSession).length;
+
+    const loginRows = logins.map(item => {
+      const details = item.details || {};
+      const student = students.find(entry => entry.id === item.actorId);
+      const who = details.displayName || student?.displayName || 'Неизвестный студент';
+      const login = details.username || student?.username || '—';
+      return `<tr>
+        <td data-label="Время"><time class="mono">${esc(fmtStamp(item.at))}</time></td>
+        <td data-label="Студент"><span class="name">${esc(who)}</span><span class="sub mono">${esc(login)}</span></td>
+        <td data-label="Результат">${auditBadge(item.result)}${item.error ? `<span class="sub mono">${esc(item.error)}</span>` : ''}</td>
+        <td data-label="IP-адрес"><span class="mono">${esc(item.ip || '—')}</span></td>
+      </tr>`;
+    }).join('');
+
+    const studentRows = students.map(student => {
+      const action = student.status === 'active'
+        ? `<button class="btn btn-danger btn-sm" type="button" data-action="disable-student" data-id="${esc(student.id)}">Отключить</button>`
+        : `<button class="btn btn-secondary btn-sm" type="button" data-action="enable-student" data-id="${esc(student.id)}">Включить</button>`;
+      return `<tr>
+        <td data-label="Студент"><span class="name">${esc(student.displayName || student.username)}</span><span class="sub mono">${esc(student.id)}</span></td>
+        <td data-label="Логин"><code class="mono">${esc(student.username)}</code></td>
+        <td data-label="Статус">${badge(student.status)}<span class="sub">${student.activeSession ? 'сеанс активен' : 'активного сеанса нет'}</span></td>
+        <td data-label="Последний вход"><time class="mono">${esc(fmtStamp(student.lastLoginAt))}</time></td>
+        <td data-label="Действия"><div class="row-actions">${action}</div></td>
+      </tr>`;
+    }).join('');
+
+    return `${pageHead('Студенты', '<button class="btn btn-primary" type="button" data-action="new-student">Добавить студента</button><button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>')}
+      <div class="stats" role="list" aria-label="Сводка по студентам">
+        ${stat('Профили', students.length, `${students.filter(student => student.status === 'active').length} активных`)}
+        ${stat('Активные сеансы', activeSessions, 'действующий вход студента')}
+        ${stat('Входов сегодня', todayCount, 'успешные входы')}
+        ${stat('Последний вход', logins.length ? fmtDate(logins[0].at) : '—', 'по журналу входов')}
+      </div>
+      <div class="section-head"><h2>Входы студентов</h2></div>
+      ${logins.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Время</th><th>Студент</th><th>Результат</th><th>IP-адрес</th></tr></thead><tbody>${loginRows}</tbody></table></div></div>` : empty('Входов студентов пока нет.')}
+      <div class="section-head"><h2>Профили студентов</h2></div>
+      ${students.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Студент</th><th>Логин</th><th>Статус</th><th>Последний вход</th><th class="actions-col">Действия</th></tr></thead><tbody>${studentRows}</tbody></table></div></div>` : empty('Профилей студентов пока нет. Добавьте первый профиль.')}`;
+  }
+
   function render() {
     if (!ctx.user) return;
-    const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, journal: renderJournal };
+    const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, students: renderStudents, journal: renderJournal };
     el('loading-note').hidden = true;
     el('view-root').innerHTML = (renderers[ctx.view] || renderClassrooms)();
   }
@@ -568,6 +624,28 @@
     });
   }
 
+  function showStudentModal() {
+    modalBase('Новый студент', 'Профиль для входа в клиенте студента.', `<form id="modal-form">
+      <div class="field"><label for="student-username">Логин</label><input id="student-username" name="username" type="text" minlength="3" maxlength="64" pattern="[A-Za-z0-9_.\\-]+" required autocomplete="off" placeholder="student01"></div>
+      <div class="field"><label for="student-name">Имя и фамилия</label><input id="student-name" name="displayName" type="text" maxlength="128" required placeholder="Анна Студентова"></div>
+      <div class="field"><label for="student-secret">Пароль</label><input id="student-secret" name="password" type="password" minlength="8" maxlength="256" required autocomplete="new-password"></div>
+      <p class="panel-footnote">Передайте студенту логин и пароль. Войти с ними в панель администратора нельзя.</p>
+      ${modalActions('Создать')}
+    </form>`);
+    attachModalForm(async form => {
+      const data = new FormData(form);
+      await api('students', {
+        method: 'POST',
+        body: {
+          username: String(data.get('username') || '').trim(),
+          displayName: String(data.get('displayName') || '').trim(),
+          password: String(data.get('password') || ''),
+        },
+      });
+      return 'Профиль студента создан';
+    });
+  }
+
   function showRegistrationKeyModal() {
     if (!ctx.data.classrooms.length) { toast('Сначала создайте аудиторию', true); return; }
     const options = ctx.data.classrooms.map(room => `<option value="${esc(room.id)}">${esc(room.number)} · ${esc(room.name)}</option>`).join('');
@@ -610,6 +688,7 @@
     if (action === 'pc-filter') { ctx.pcFilter = data.filter || 'all'; render(); return; }
     if (action === 'refresh') { if (button) button.disabled = true; await loadAll(); if (button) button.disabled = false; return; }
     if (action === 'new-classroom') { showClassroomModal(); return; }
+    if (action === 'new-student') { showStudentModal(); return; }
     if (action === 'new-command') { showCommandModal(); return; }
     if (action === 'new-policy') { showPolicyModal(); return; }
     if (action === 'registration-key') { showRegistrationKeyModal(); return; }
@@ -625,6 +704,20 @@
     if (action === 'enable-pc') {
       await api('workstations/' + encodeURIComponent(data.id), { method: 'PATCH', body: { registrationStatus: 'active', adminStatus: 'active' } });
       toast('Доступ ПК разрешён');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'disable-student') {
+      const student = ctx.data.students.find(item => item.id === data.id);
+      if (!student || !confirm(`Отключить профиль студента «${student.displayName || student.username}»?`)) return;
+      await api('students/' + encodeURIComponent(student.id), { method: 'PATCH', body: { status: 'disabled' } });
+      toast('Профиль студента отключён');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'enable-student') {
+      await api('students/' + encodeURIComponent(data.id), { method: 'PATCH', body: { status: 'active' } });
+      toast('Профиль студента включён');
       await loadAll(true);
       return;
     }
@@ -719,7 +812,7 @@
     });
     setInterval(() => {
       if (!ctx.user || ctx.busy || el('modal').open || document.visibilityState !== 'visible') return;
-      if (ctx.view === 'workstations' || ctx.view === 'commands' || ctx.view === 'files') loadAll(true);
+      if (ctx.view === 'workstations' || ctx.view === 'commands' || ctx.view === 'files' || ctx.view === 'students') loadAll(true);
     }, 8000);
   }
 

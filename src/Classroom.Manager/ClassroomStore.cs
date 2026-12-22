@@ -57,7 +57,8 @@ public sealed partial class ClassroomStore
                     (2,'command_cancel_flag',@now),
                     (3,'classroom_leases',@now),
                     (4,'help_requests',@now),
-                    (5,'source_build',@now);
+                    (5,'source_build',@now),
+                    (6,'student_accounts',@now);
                 """;
             cmd.Parameters.AddWithValue("@now", Now());
             cmd.ExecuteNonQuery();
@@ -76,6 +77,19 @@ public sealed partial class ClassroomStore
             created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, last_login_at INTEGER,
             deleted_at INTEGER, version INTEGER NOT NULL DEFAULT 1);
         CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username_live ON users(username) WHERE deleted_at IS NULL;
+
+        CREATE TABLE IF NOT EXISTS students(
+            id TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, display_name TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('active','disabled')), password_hash TEXT NOT NULL,
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, last_login_at INTEGER,
+            created_by TEXT, deleted_at INTEGER, version INTEGER NOT NULL DEFAULT 1);
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_students_username_live ON students(username) WHERE deleted_at IS NULL;
+
+        CREATE TABLE IF NOT EXISTS student_sessions(
+            id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES students(id),
+            token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+            last_seen_at INTEGER NOT NULL, revoked_at INTEGER, ip TEXT, client_version TEXT);
+        CREATE INDEX IF NOT EXISTS ix_student_sessions_student ON student_sessions(student_id);
 
         CREATE TABLE IF NOT EXISTS user_classrooms(
             user_id TEXT NOT NULL REFERENCES users(id), classroom_id TEXT NOT NULL REFERENCES classrooms(id),
@@ -304,18 +318,20 @@ public sealed partial class ClassroomStore
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
-    public IReadOnlyList<AuditRecord> ListAudit(int limit = 200, long? beforeId = null)
+    public IReadOnlyList<AuditRecord> ListAudit(int limit = 200, long? beforeId = null, string? action = null)
     {
         using var c = Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = $"""
+        cmd.CommandText = """
             SELECT id,at,actor_type,actor_id,actor_role,action,target_type,target_id,classroom_id,
                    result,error,correlation_id,ip,details_json
-            FROM audit_logs {(beforeId is null ? "" : "WHERE id < @before")}
+            FROM audit_logs
+            WHERE (@before IS NULL OR id < @before) AND (@action IS NULL OR action = @action)
             ORDER BY id DESC LIMIT @limit
             """;
         cmd.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 1000));
-        if (beforeId is not null) cmd.Parameters.AddWithValue("@before", beforeId.Value);
+        cmd.Parameters.AddWithValue("@before", (object?)beforeId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@action", (object?)action ?? DBNull.Value);
         using var r = cmd.ExecuteReader();
         var list = new List<AuditRecord>();
         while (r.Read())

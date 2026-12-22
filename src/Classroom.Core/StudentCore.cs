@@ -1,0 +1,135 @@
+using System.Text.Json;
+using Classroom.Contracts;
+using Classroom.Manager;
+
+namespace Classroom.Core;
+
+public sealed record StudentAuthContext(StudentRecord Student, StudentSessionRecord Session);
+
+public sealed partial class ServerCore
+{
+    private object ViewStudent(StudentRecord s, bool activeSession = false) => new
+    {
+        id = s.Id, username = s.Username, displayName = s.DisplayName, role = "student", status = s.Status,
+        createdAt = s.CreatedAt, updatedAt = s.UpdatedAt, lastLoginAt = s.LastLoginAt, activeSession,
+        classroomIds = Array.Empty<string>(),
+    };
+
+    private static string AuditUsername(string username) => username.Length <= 64 ? username : username[..64];
+
+    public IReadOnlyList<object> ListStudents(AuthContext? auth)
+    {
+        RequireAdmin(auth);
+        var now = Now();
+        return _store.ListStudents().Select(s => (object)ViewStudent(s, _store.HasActiveStudentSession(s.Id, now))).ToList();
+    }
+
+    public IReadOnlyList<object> ListStudentLogins(AuthContext? auth, int limit = 100)
+    {
+        RequireAdmin(auth);
+        return _store.ListAudit(Math.Clamp(limit, 1, 500), action: "student.login").Select(a => (object)new
+        {
+            id = a.Id, at = a.At, actorType = a.ActorType, actorId = a.ActorId, actorRole = a.ActorRole,
+            action = a.Action, result = a.Result, error = a.Error, ip = a.Ip, details = ParseJson(a.DetailsJson),
+        }).ToList();
+    }
+
+    public object CreateStudent(AuthContext? auth, JsonElement body)
+    {
+        var ctx = RequireAdmin(auth);
+        var username = body.RequiredText("username").Trim();
+        RequireValidUsername(username);
+        var displayName = body.Text("displayName")?.Trim();
+        if (string.IsNullOrWhiteSpace(displayName)) displayName = username;
+        if (displayName.Length > 128) throw new ProtocolException("VALIDATION_ERROR", "Слишком длинное имя");
+        var initialSecret = body.RequiredText("password");
+        RequirePassword(initialSecret);
+        if (_store.GetStudentByUsername(username) is not null || _store.GetUserByUsername(username) is not null)
+            throw new ProtocolException("CONFLICT", "Такой логин уже используется");
+        var now = Now();
+        var student = new StudentRecord(Guid.CreateVersion7().ToString(), username, displayName, "active",
+            Credentials.HashPassword(initialSecret), now, now, null, ctx.Actor.Id, null, 1);
+        _store.InsertStudent(student);
+        _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "student.create", "student", student.Id,
+            detailsJson: JsonSerializer.Serialize(new { username, displayName }));
+        return ViewStudent(student);
+    }
+
+    public object UpdateStudent(AuthContext? auth, string id, JsonElement body)
+    {
+        var ctx = RequireAdmin(auth);
+        var student = _store.GetStudentById(id);
+        if (student is null || student.DeletedAt is not null) throw new ProtocolException("NOT_FOUND", "Студент не найден");
+        var now = Now();
+        var displayName = body.Text("displayName")?.Trim() ?? student.DisplayName;
+        if (displayName.Length is < 1 or > 128) throw new ProtocolException("VALIDATION_ERROR", "Некорректное имя");
+        var status = body.Text("status") ?? student.Status;
+        if (status is not ("active" or "disabled")) throw new ProtocolException("VALIDATION_ERROR", "Некорректный статус");
+        var requestedSecret = body.Text("password");
+        var secretChanged = requestedSecret is not null;
+        if (secretChanged) RequirePassword(requestedSecret!);
+        var updated = student with
+        {
+            DisplayName = displayName, Status = status, UpdatedAt = now,
+            PasswordHash = secretChanged ? Credentials.HashPassword(requestedSecret!) : student.PasswordHash,
+        };
+        _store.UpdateStudent(updated);
+        if (status == "disabled" || secretChanged) _store.RevokeStudentSessions(id, now);
+        _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "student.update", "student", id,
+            detailsJson: JsonSerializer.Serialize(new { displayName, status, passwordChanged = secretChanged }));
+        return ViewStudent(updated, _store.HasActiveStudentSession(id, now));
+    }
+
+    public object StudentLogin(string username, string credential, string? ip, string? clientVersion)
+    {
+        var now = Now();
+        username = username.Trim();
+        var student = _store.GetStudentByUsername(username);
+        if (student is null || student.Status != "active" || student.DeletedAt is not null ||
+            !Credentials.VerifyPassword(credential, student.PasswordHash))
+        {
+            _store.Audit(now, "student", student?.Id, "student", "student.login", "student", student?.Id,
+                result: "failure", error: "AUTH_INVALID", ip: ip,
+                detailsJson: JsonSerializer.Serialize(new
+                {
+                    username = AuditUsername(username), displayName = student?.DisplayName,
+                }));
+            throw new ProtocolException("AUTH_INVALID", "Неверный логин или пароль");
+        }
+        if (Credentials.IsLegacyPasswordHash(student.PasswordHash))
+            student = student with { PasswordHash = Credentials.HashPassword(credential) };
+        var accessValue = Credentials.NewSecret(36);
+        var expiresAt = now + _options.SessionTtlMinutes * 60_000L;
+        _store.InsertStudentSession(Guid.CreateVersion7().ToString(), student.Id, Credentials.HashToken(accessValue),
+            now, expiresAt, now, ip, clientVersion);
+        var updated = student with { LastLoginAt = now, UpdatedAt = now };
+        _store.UpdateStudent(updated);
+        _store.Audit(now, "student", updated.Id, "student", "student.login", "student", updated.Id,
+            result: "success", ip: ip,
+            detailsJson: JsonSerializer.Serialize(new { username = updated.Username, displayName = updated.DisplayName }));
+        return new { token = accessValue, expiresAt, student = ViewStudent(updated, true) };
+    }
+
+    public StudentAuthContext? AuthenticateStudent(string? accessValue)
+    {
+        if (string.IsNullOrWhiteSpace(accessValue)) return null;
+        var session = _store.GetStudentSessionByTokenHash(Credentials.HashToken(accessValue));
+        if (session is null || session.RevokedAt is not null || session.ExpiresAt <= Now()) return null;
+        var student = _store.GetStudentById(session.StudentId);
+        if (student is null || student.DeletedAt is not null || student.Status != "active") return null;
+        _store.TouchStudentSession(session.Id, Now());
+        return new StudentAuthContext(student, session);
+    }
+
+    public object GetStudentMe(string? accessValue)
+    {
+        var auth = AuthenticateStudent(accessValue) ?? throw new ProtocolException("AUTH_INVALID", "Требуется вход студента");
+        return new { kind = "student", student = ViewStudent(auth.Student, true), expiresAt = auth.Session.ExpiresAt };
+    }
+
+    public void StudentLogout(string? accessValue)
+    {
+        var auth = AuthenticateStudent(accessValue) ?? throw new ProtocolException("AUTH_INVALID", "Требуется вход студента");
+        _store.RevokeStudentSession(auth.Session.Id, Now());
+    }
+}

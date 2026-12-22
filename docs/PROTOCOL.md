@@ -370,6 +370,22 @@ Content-Type: application/json
 
 `refreshToken` — отдельный секрет, не JWT. `POST /api/v1/auth/refresh` принимает `{refreshToken}` и возвращает ту же форму с новой парой. Неверные данные/истёкшая или отозванная сессия — `401 AUTH_INVALID`; неудачный вход пишется в аудит `auth.login` с `result=failure` (имя пользователя до 64 символов, IP, без пароля). Ответ `POST /api/v1/auth/logout` — `{"ok":true}`.
 
+### 2.2.1 Студенческие профили и вход
+
+Студенты хранятся отдельно от `users` и не дают прав преподавателя или администратора. Студенческий токен принимается только маршрутами `/api/v1/student/auth/*`; он не подходит для остальных `/api/v1/*` и WebSocket `/ws`.
+
+| Маршрут | Доступ | Назначение |
+| --- | --- | --- |
+| `POST /api/v1/student/auth/login` | без токена | `{username,password}` → `{token,expiresAt,student}`; действует тот же лимит `login` |
+| `GET /api/v1/student/auth/me` | студент | текущий профиль `{kind:"student",student,expiresAt}` |
+| `POST /api/v1/student/auth/logout` | студент | отзывает текущую студенческую сессию |
+| `GET /api/v1/students` | admin | профили студентов; `activeSession` показывает наличие действующей сессии |
+| `GET /api/v1/students/logins?limit=100` | admin | последние события `student.login`, включая неуспешные попытки |
+| `POST /api/v1/students` | admin | создать профиль: `username`, `password` (8–256), `displayName` (необязательно) |
+| `PATCH /api/v1/students/{id}` | admin | изменить `displayName`, `status` (`active`/`disabled`) и/или `password` |
+
+Студенческий вход и ошибка входа пишутся в аудит как `student.login` с `actorType=student`, `actorRole=student`, `ip` и `details={username,displayName}`; пароль в аудит не попадает. Успешный вход также обновляет `lastLoginAt`. При отключении профиля или смене пароля его студенческие сессии отзываются. Токен — случайная строка, в БД хранится только SHA-256; срок жизни задаёт `CLASSROOM_SESSION_TTL_MINUTES`. В веб-панели раздел «Студенты» показывает профили, активные сеансы и последние входы.
+
 ### 2.3 Регистрация ПК и подключение
 
 С ключом регистрации:
