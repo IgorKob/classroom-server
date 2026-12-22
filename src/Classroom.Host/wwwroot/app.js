@@ -105,7 +105,6 @@
     el('login-screen').hidden = true;
     el('app-shell').hidden = false;
     el('side-user').textContent = ctx.user.displayName || ctx.user.username || ctx.user.id;
-    el('side-role').textContent = roleText(ctx.user.role);
     el('nav-journal').hidden = ctx.user.role !== 'admin';
     const requested = location.hash.slice(1);
     const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'journal']
@@ -168,11 +167,12 @@
       if (ctx.user.role === 'admin') audits = await api('audit?limit=200');
       ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, leases };
       el('api-status').textContent = 'API подключён';
-      el('snapshot-time').textContent = nowText();
+      el('api-mark').classList.remove('live-mark--down');
       updateCounts();
       render();
     } catch (error) {
       el('api-status').textContent = 'API недоступен';
+      el('api-mark').classList.add('live-mark--down');
       if (!silent) toast(error.message, true);
     } finally {
       ctx.busy = false;
@@ -194,19 +194,19 @@
     return user ? (user.displayName || user.username) : 'преподаватель';
   }
 
-  function pageHead(eyebrow, title, lead, actions = '') {
-    return `<header class="page-head"><div><p class="eyebrow"><span class="tick" aria-hidden="true"></span>${esc(eyebrow)}</p><h1>${esc(title)}</h1><p class="lead">${esc(lead)}</p></div>${actions ? `<div class="head-actions">${actions}</div>` : ''}</header>`;
+  function pageHead(title, actions = '') {
+    return `<header class="page-head"><h1>${esc(title)}</h1>${actions ? `<div class="head-actions">${actions}</div>` : ''}</header>`;
   }
 
-  function stat(label, value, note) {
-    return `<div class="stat" role="listitem"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span><span class="stat-note">${esc(note)}</span></div>`;
+  function stat(label, value) {
+    return `<div class="stat" role="listitem"><span class="stat-label">${esc(label)}</span><span class="stat-value">${esc(value)}</span></div>`;
   }
 
   function empty(text) { return `<p class="empty-state">${esc(text)}</p>`; }
 
   function modalBase(title, subtitle, body) {
     el('modal-title').textContent = title;
-    el('modal-subtitle').textContent = subtitle || '';
+    el('modal-subtitle').textContent = '';
     el('modal-body').innerHTML = body;
     if (!el('modal').open) el('modal').showModal();
   }
@@ -276,14 +276,14 @@
       '<a class="btn btn-secondary" href="#workstations">Все ПК</a>',
       '<a class="btn btn-primary" href="#commands">Новая команда</a>',
     ].join('');
-    return `${pageHead('Реестр', 'Аудитории', 'Кабинеты, закреплённые ПК и текущие сеансы управления. Срез на ' + nowText() + '.', actions)}
+    return `${pageHead('Аудитории', actions)}
       <div class="stats" role="list" aria-label="Сводка по аудиториям">
         ${stat('Аудитории', rooms.length, 'в реестре')}
         ${stat('ПК в реестре', pcs.length, `${pcs.filter(pc => pc.registrationStatus === 'active').length} активных · ${pcs.filter(pc => pc.registrationStatus === 'pending').length} ожидает`)}
         ${stat('В сети', online, `из ${pcs.length} зарегистрированных`)}
         ${stat('Активные аренды', leases.length, leases.length ? `до ${fmtTime(Math.max(...leases.map(lease => lease.expiresAt)))}` : 'свободно')}
       </div>
-      <div class="section-head"><h2>Реестр кабинетов</h2><p class="section-note">ПК в аудитории — по полю classroomId; аренда — по активному сеансу преподавателя.</p></div>
+      <div class="section-head"><h2>Реестр кабинетов</h2></div>
       ${rooms.length ? `<div class="room-grid">${cards}</div>` : empty('Аудиторий пока нет. Создайте первую аудиторию, чтобы начать.')}
       ${alerts.length ? `<div class="attention" aria-labelledby="attention-title"><div class="attention-head"><h2 id="attention-title">Требует внимания</h2><span class="n">${alerts.length}</span></div><ul class="attention-list">${alerts.map(item => `<li><span class="mark" aria-hidden="true"></span><div><p><strong>${esc(item.title)}</strong></p><p class="att-meta">${esc(item.meta)}</p></div><a class="text-link" href="#${item.view}">${esc(item.link)} <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a></li>`).join('')}</ul></div>` : ''}`;
   }
@@ -313,14 +313,14 @@
       ctx.user.role === 'admin' ? '<button class="btn btn-secondary" type="button" data-action="registration-key">Ключ регистрации</button>' : '',
       '<button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>',
     ].join('');
-    return `${pageHead('Контур', 'ПК', 'Зарегистрированные рабочие станции и их текущая доступность.', actions)}
+    return `${pageHead('ПК', actions)}
       <div class="stats" role="list" aria-label="Сводка по ПК">
         ${stat('Всего ПК', all.length, `${all.filter(pc => pc.registrationStatus === 'active').length} активных`)}
         ${stat('В сети', all.filter(pc => pc.availability === 'online').length, 'подключены сейчас')}
         ${stat('Ожидают', all.filter(pc => pc.registrationStatus === 'pending').length, 'подтверждение администратора')}
         ${stat('Проблемы связи', all.filter(pc => pc.availability === 'unresponsive' || pc.adminStatus === 'disabled').length, 'unresponsive / disabled')}
       </div>
-      <div class="section-head"><h2>Рабочие станции</h2><p class="section-note">Фильтр и действия доступны администратору после входа.</p></div>
+      <div class="section-head"><h2>Рабочие станции</h2></div>
       <div class="toolbar" style="margin-bottom:12px"><div class="chips" aria-label="Фильтр ПК">
         ${filter('all', 'Все', all.length)}${filter('online', 'В сети', all.filter(pc => pc.availability === 'online').length)}${filter('offline', 'Не в сети', all.filter(pc => pc.availability === 'offline').length)}${filter('unresponsive', 'Не отвечают', all.filter(pc => pc.availability === 'unresponsive').length)}${filter('pending', 'Ожидают', all.filter(pc => pc.registrationStatus === 'pending').length)}
       </div></div>
@@ -358,14 +358,14 @@
         <td data-label="Действия"><div class="row-actions">${controls}</div></td>
       </tr>`;
     }).join('');
-    return `${pageHead('Управление', 'Команды', 'Групповые операции, состояние доставки и результаты по получателям.', actions)}
+    return `${pageHead('Команды', actions)}
       <div class="stats" role="list" aria-label="Сводка по командам">
         ${stat('Всего групп', batches.length, 'загружено последних 100')}
         ${stat('Выполняются', running, 'queued / running')}
         ${stat('Успешно', good, 'все получатели ответили')}
         ${stat('Требуют внимания', needAttention, 'failed / partial / unknown')}
       </div>
-      <div class="section-head"><h2>Последние группы</h2><p class="section-note">Результаты обновляются кнопкой «Обновить». Для экранных снимков и процессов выбирайте режим immediate.</p></div>
+      <div class="section-head"><h2>Последние группы</h2></div>
       ${batches.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Создана</th><th>Команда</th><th>Режим</th><th>Статус</th><th>Завершено</th><th>Действия</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Команд пока нет. Создайте первую групповую операцию.')}`;
   }
 
@@ -386,13 +386,13 @@
         <p class="panel-footnote" style="margin-top:14px">Параметры и назначения доступны через API политик.</p>
       </article>`;
     }).join('');
-    return `${pageHead('Управление', 'Политики', 'Редакции политик и параметры, которые сервер синхронизирует с агентами ПК.', actions)}
+    return `${pageHead('Политики', actions)}
       <div class="stats stats--3" role="list" aria-label="Сводка по политикам">
         ${stat('Политики', policies.length, 'в реестре')}
         ${stat('Редакции', policies.reduce((sum, policy) => sum + (policy.currentRevision || 0), 0), 'суммарно')}
         ${stat('Типы', new Set(policies.map(policy => policy.type)).size, 'различных типов')}
       </div>
-      <div class="section-head"><h2>Реестр политик</h2><p class="section-note">Желаемое состояние и отчёты агентов меняются через API; карточка показывает текущую редакцию.</p></div>
+      <div class="section-head"><h2>Реестр политик</h2></div>
       ${policies.length ? `<div class="room-grid">${cards}</div>` : empty('Политик пока нет. Создайте первую политику.')}`;
   }
 
@@ -409,13 +409,13 @@
         <td data-label="Хранить до"><time class="mono">${esc(fmtDate(file.expiresAt))}</time></td>
       </tr>`;
     }).join('');
-    return `${pageHead('Управление', 'Файлы', 'Передачи файлов между рабочими станциями: транспорт, прогресс и срок временного хранения.', actions)}
+    return `${pageHead('Файлы', actions)}
       <div class="stats stats--3" role="list" aria-label="Сводка по файлам">
         ${stat('Передачи', files.length, 'в списке')}
         ${stat('Завершено', files.filter(file => file.status === 'completed').length, 'успешные передачи')}
         ${stat('Активные', files.filter(file => ['awaiting_upload', 'awaiting_lan', 'ready', 'downloading', 'transferring', 'uploading'].includes(file.status)).length, 'ещё выполняются')}
       </div>
-      <div class="section-head"><h2>Передачи файлов</h2><p class="section-note">Новые передачи создаются через API или агентом ПК; панель показывает их состояние.</p></div>
+      <div class="section-head"><h2>Передачи файлов</h2></div>
       ${files.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Файл</th><th>Маршрут</th><th>Размер</th><th>Статус</th><th>Хранить до</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Передач файлов пока нет.')}`;
   }
 
@@ -426,7 +426,7 @@
   }
 
   function renderJournal() {
-    if (ctx.user.role !== 'admin') return pageHead('Наблюдение', 'Журнал', 'Журнал аудита доступен только администратору.');
+    if (ctx.user.role !== 'admin') return pageHead('Журнал');
     const audits = ctx.data.audits || [];
     const rows = audits.map(item => {
       const actor = item.actorType === 'user' ? (item.actorId ? userName(item.actorId) : 'пользователь') : item.actorType;
@@ -438,8 +438,8 @@
         <td data-label="Результат">${auditBadge(item.result)}${item.error ? `<span class="sub">${esc(item.error)}</span>` : ''}</td>
       </tr>`;
     }).join('');
-    return `${pageHead('Наблюдение', 'Журнал', 'Последние действия пользователей и агентов. Новые записи сверху.', '<button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>')}
-      <div class="section-head"><h2>Аудит</h2><p class="section-note">Записываются вход, регистрация ПК, команды, политики, файлы и изменения настроек.</p></div>
+    return `${pageHead('Журнал', '<button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>')}
+      <div class="section-head"><h2>Аудит</h2></div>
       ${audits.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Результат</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Записей аудита пока нет.')}`;
   }
 
@@ -448,7 +448,6 @@
     const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, journal: renderJournal };
     el('loading-note').hidden = true;
     el('view-root').innerHTML = (renderers[ctx.view] || renderClassrooms)();
-    el('page-foot').textContent = `Classroom Server 1.1 · ${ctx.user.displayName || ctx.user.username} · ${roleText(ctx.user.role)}`;
   }
 
   function newKey(prefix) {
@@ -493,7 +492,6 @@
         <div class="field"><label for="room-width">Ширина</label><input id="room-width" name="width" type="number" min="100" max="10000" value="1200" required></div>
         <div class="field"><label for="room-height">Высота</label><input id="room-height" name="height" type="number" min="100" max="10000" value="800" required></div>
       </div>
-      <p class="form-hint">После создания аудитория сразу появится в реестре. Раскладку можно менять через API.</p>
       ${modalActions('Создать')}
     </form>`);
     attachModalForm(async form => {
@@ -513,7 +511,7 @@
     const roomOptions = rooms.map(room => `<option value="${esc(room.id)}">${esc(room.number)} · ${esc(room.name)}</option>`).join('');
     const requestKey = newKey('ui-command');
     modalBase('Новая команда', 'Адресат, действие и режим доставки.', `<form id="modal-form">
-      <div class="field"><label for="cmd-pcs">ПК</label><select id="cmd-pcs" multiple size="5" ${pcs.length ? '' : 'disabled'}>${pcOptions || '<option disabled>Нет активных ПК</option>'}</select><p class="form-hint">Можно выбрать несколько — Ctrl или Shift.</p></div>
+      <div class="field"><label for="cmd-pcs">ПК</label><select id="cmd-pcs" multiple size="5" ${pcs.length ? '' : 'disabled'}>${pcOptions || '<option disabled>Нет активных ПК</option>'}</select></div>
       <div class="field"><label for="cmd-rooms">Аудитории</label><select id="cmd-rooms" multiple size="4" ${rooms.length ? '' : 'disabled'}>${roomOptions || '<option disabled>Нет аудиторий</option>'}</select></div>
       <div class="field"><label class="check"><input id="cmd-all" type="checkbox"> Все доступные аудитории</label></div>
       <div class="field-row">
@@ -525,7 +523,6 @@
         <div class="field"><label for="cmd-mode">Режим</label><select id="cmd-mode" name="mode"><option value="immediate">immediate</option><option value="deferred">deferred</option></select></div>
         <div class="field"><label for="cmd-ttl">Срок, секунд</label><input id="cmd-ttl" name="ttlSeconds" type="number" min="1" max="2592000" value="300" required></div>
       </div>
-      <p class="form-hint">Преподавателю для изменения аудитории сначала нужно взять управление в разделе «Аудитории». Снимки экрана и процессов не откладываются.</p>
       ${modalActions('Отправить')}
     </form>`);
     attachModalForm(async form => {
@@ -556,7 +553,6 @@
       <div class="field"><label for="policy-name">Название</label><input id="policy-name" name="name" type="text" maxlength="128" required placeholder="Режим экзамена"></div>
       <div class="field"><label for="policy-desc">Описание</label><input id="policy-desc" name="description" type="text" maxlength="2000" placeholder="Необязательно"></div>
       <div class="field"><label for="policy-params">Параметры JSON</label><textarea id="policy-params" name="parameters" spellcheck="false">{}</textarea></div>
-      <p class="form-hint">Назначение на аудиторию или ПК выполняется через API политик. Сервер не интерпретирует правила — это делает модуль клиента.</p>
       ${modalActions('Создать')}
     </form>`);
     attachModalForm(async form => {
@@ -588,9 +584,7 @@
         method: 'POST', body: { classroomId: el('key-room').value, ttlSeconds: Number(el('key-ttl').value), maxUses: Number(el('key-uses').value) },
       });
       el('modal-title').textContent = 'Ключ создан';
-      el('modal-subtitle').textContent = `Действует до ${fmtDate(result.expiresAt)} · максимум ${result.maxUses} ПК`;
-      el('modal-body').innerHTML = `<p class="lead">Передайте ключ агенту ПК. Он действует один раз на каждую активацию в пределах лимита.</p>
-        <pre class="code-box" id="new-registration-key">${esc(result.key)}</pre>
+      el('modal-body').innerHTML = `<pre class="code-box" id="new-registration-key">${esc(result.key)}</pre>
         <div class="modal-actions"><button class="btn btn-secondary" type="button" data-copy-key="${esc(result.key)}">Скопировать</button><button class="btn btn-primary" type="button" data-close-modal>Готово</button></div>`;
       return null;
     });
@@ -603,7 +597,6 @@
     const options = ctx.data.classrooms.map(room => `<option value="${esc(room.id)}" ${room.id === pc.classroomId ? 'selected' : ''}>${esc(room.number)} · ${esc(room.name)}</option>`).join('');
     modalBase('Подтвердить ПК', pc.displayName || pc.name, `<form id="modal-form">
       <div class="field"><label for="approve-room">Аудитория</label><select id="approve-room" name="classroomId" required>${options}</select></div>
-      <p class="form-hint">После подтверждения ПК получит статус active. Агент должен подключиться и прислать client.hello.</p>
       ${modalActions('Подтвердить')}
     </form>`);
     attachModalForm(async () => {

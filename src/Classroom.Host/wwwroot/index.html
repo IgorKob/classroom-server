@@ -28,19 +28,13 @@
       <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-room"></use></svg></span>
       <span class="brand-text">
         <span class="brand-title">Classroom Server</span>
-        <span class="brand-sub">локальный сервер кабинета</span>
       </span>
     </a>
     <div class="foot-rule" aria-hidden="true"></div>
-    <p class="foot-title">Панель управления</p>
-    <p class="foot-text">Аудитории, рабочие станции, команды и журнал сервера.</p>
-    <p class="foot-meta">протокол 1.0 · WSS /ws</p>
   </div>
   <div class="login-main">
     <form class="panel login-panel" id="login-form">
-      <p class="eyebrow"><span class="tick" aria-hidden="true"></span>Вход</p>
-      <h1>Classroom Server</h1>
-      <p class="lead">Войдите учётной записью администратора или преподавателя.</p>
+      <h1>Вход</h1>
       <div class="field">
         <label for="login-user">Логин</label>
         <input id="login-user" name="username" type="text" autocomplete="username" value="admin" required>
@@ -61,12 +55,10 @@
       <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-room"></use></svg></span>
       <span class="brand-text">
         <span class="brand-title">Classroom Server</span>
-        <span class="brand-sub">локальный сервер кабинета</span>
       </span>
     </a>
     <nav class="nav" aria-label="Разделы">
       <div class="nav-group">
-        <p class="nav-label">Контур</p>
         <a class="nav-link" href="#classrooms" data-nav="classrooms">
           <svg class="icon" aria-hidden="true"><use href="#i-room"></use></svg><span>Аудитории</span><span class="nav-count" id="count-classrooms"></span>
         </a>
@@ -75,7 +67,6 @@
         </a>
       </div>
       <div class="nav-group">
-        <p class="nav-label">Управление</p>
         <a class="nav-link" href="#commands" data-nav="commands">
           <svg class="icon" aria-hidden="true"><use href="#i-command"></use></svg><span>Команды</span><span class="nav-count" id="count-commands"></span>
         </a>
@@ -87,7 +78,6 @@
         </a>
       </div>
       <div class="nav-group">
-        <p class="nav-label">Наблюдение</p>
         <a class="nav-link" href="#journal" data-nav="journal" id="nav-journal">
           <svg class="icon" aria-hidden="true"><use href="#i-journal"></use></svg><span>Журнал</span>
         </a>
@@ -96,9 +86,7 @@
     <div class="sidebar-foot">
       <div class="foot-rule" aria-hidden="true"></div>
       <p class="side-user" id="side-user">—</p>
-      <p class="foot-text" id="side-role">—</p>
       <button class="side-logout" type="button" id="logout-button">Выйти</button>
-      <p class="foot-meta">протокол 1.0 · WSS /ws</p>
     </div>
   </aside>
 
@@ -106,15 +94,13 @@
     <header class="topbar">
       <p class="crumbs"><span class="crumb-root">Classroom Server</span><span class="crumb-sep" aria-hidden="true">/</span><span id="crumb-current">Аудитории</span></p>
       <div class="topbar-meta">
-        <span class="demo-tag live-tag"><span class="live-mark" aria-hidden="true"></span><span id="api-status">API подключён</span></span>
-        <span class="snapshot" id="snapshot-time">—</span>
+        <span class="demo-tag live-tag" title="API подключён"><span class="live-mark" id="api-mark" aria-hidden="true"></span><span id="api-status" class="sr-only">API подключён</span></span>
       </div>
     </header>
     <main class="main" id="main" tabindex="-1">
       <div class="loading-note" id="loading-note">Загрузка данных…</div>
       <div id="view-root"></div>
     </main>
-    <footer class="page-foot" id="page-foot">Classroom Server 1.0 · локальный экземпляр</footer>
   </div>
 </div>
 
