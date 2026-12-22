@@ -74,6 +74,7 @@ Unit: `Type=simple`, `User=classroom`, `Group=classroom`, `WorkingDirectory=/var
 | --- | --- | --- |
 | `CLASSROOM_BIND` | `0.0.0.0` | адрес Kestrel: `0.0.0.0`/`*`, `::` или конкретный IP; иное значение разбирается как IP и может упасть на старте |
 | `CLASSROOM_PORT` | `7443` | TCP-порт; положительное целое |
+| `CLASSROOM_LEGACY_PORT` | `7444` (только при TLS) | TCP-порт TLS JSON Lines для существующих клиентов PrepodClient; `0` отключает |
 | `CLASSROOM_DB` | `data/manager.db` | путь к SQLite; относительный разрешается от `WorkingDirectory` |
 | `CLASSROOM_FILE_DIR` | `data/files` | каталог VPS-файлов |
 | `CLASSROOM_BACKUP_DIR` | `data/backups` | каталог резервных копий БД |
@@ -91,6 +92,8 @@ Unit: `Type=simple`, `User=classroom`, `Group=classroom`, `WorkingDirectory=/var
 | `CLASSROOM_BACKUP_INTERVAL_HOURS` | `24` | минимальный интервал автоматического бэкапа; нечисловое/≤0 → 24 |
 
 Особенности:
+
+На порту `CLASSROOM_LEGACY_PORT` новый Core поддерживает совместимый JSON Lines протокол старых клиентов (TLS с тем же сертификатом): вход по учётным записям новой БД, операции, аудитории, аренда и команды. Мост использует те же данные и аудит; push-уведомления и `events.list` в нём пока не реализованы. Новые программы подключаются к HTTPS/WSS на `CLASSROOM_PORT`.
 
 - Первый администратор создаётся только при пустой таблице `users`; если пользователи есть, `CLASSROOM_BOOTSTRAP_SECRET` игнорируется. Пароль bootstrap-пользователя не проверяется на длину — задайте длинное случайное значение. После первого успешного входа строку с секретом лучше удалить из `server.env`.
 - `CLASSROOM_BACKUP_INTERVAL_HOURS` читается как `double > 0`; остальные числовые переменные — положительные целые, иначе исключение на старте.

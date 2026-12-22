@@ -34,6 +34,24 @@ var insecure = Env("CLASSROOM_TLS_MODE")?.Equals("http", StringComparison.Ordina
 if (!insecure && (certPath is null || keyPath is null || !File.Exists(certPath) || !File.Exists(keyPath)))
     throw new InvalidOperationException("Для TLS нужны CLASSROOM_CERT и CLASSROOM_KEY; HTTP допустим только в dev-режиме");
 var tlsCertificate = insecure ? null : X509Certificate2.CreateFromPemFile(certPath!, keyPath!);
+var legacyCertificate = tlsCertificate;
+if (tlsCertificate is not null && OperatingSystem.IsWindows())
+{
+    // Schannel cannot use an ephemeral PEM key for a raw SslStream; persist it in the user's key store.
+    var pfx = tlsCertificate.Export(X509ContentType.Pkcs12, "classroom-server");
+    legacyCertificate = X509CertificateLoader.LoadPkcs12(pfx, "classroom-server",
+        X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+}
+var legacyPortRaw = Env("CLASSROOM_LEGACY_PORT");
+var legacyPort = legacyPortRaw is null ? 7444 :
+    int.TryParse(legacyPortRaw, out var parsedLegacyPort) && parsedLegacyPort >= 0 ? parsedLegacyPort :
+    throw new InvalidOperationException("Некорректное значение CLASSROOM_LEGACY_PORT");
+var bindAddress = bind switch
+{
+    "0.0.0.0" or "*" => IPAddress.Any,
+    "::" => IPAddress.IPv6Any,
+    _ => IPAddress.Parse(bind),
+};
 
 var options = new CoreOptions
 {
@@ -68,14 +86,11 @@ builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.Limits.MaxRequestBodySize = 2 * 1024 * 1024;
-    var address = bind switch
-    {
-        "0.0.0.0" or "*" => IPAddress.Any,
-        "::" => IPAddress.IPv6Any,
-        _ => IPAddress.Parse(bind),
-    };
-    kestrel.Listen(address, port, listen => { if (tlsCertificate is not null) listen.UseHttps(tlsCertificate); });
+    kestrel.Listen(bindAddress, port, listen => { if (tlsCertificate is not null) listen.UseHttps(tlsCertificate); });
 });
+if (legacyCertificate is not null && legacyPort > 0)
+    builder.Services.AddHostedService(sp => new LegacyCoreBridge(core, legacyCertificate, bindAddress, legacyPort,
+        sp.GetRequiredService<ILogger<LegacyCoreBridge>>()));
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton(core);
 builder.Services.AddHostedService(sp => new MaintenanceWorker(core, backupDir, backupIntervalHours,
