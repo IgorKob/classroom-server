@@ -504,6 +504,47 @@ public sealed partial class ClassroomStore
         cmd.ExecuteNonQuery();
     }
 
+    public ClassroomRecord? SaveClassroomLayout(string id, long expectedVersion, string layoutJson,
+        string revisionId, string actorId, long now)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                UPDATE classrooms SET layout_json=@layout,updated_at=@now,version=version+1
+                WHERE id=@id AND version=@version AND deleted_at IS NULL
+                """;
+            cmd.Parameters.AddWithValue("@layout", layoutJson);
+            cmd.Parameters.AddWithValue("@now", now);
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.Parameters.AddWithValue("@version", expectedVersion);
+            if (cmd.ExecuteNonQuery() != 1) return null;
+        }
+        using (var revision = c.CreateCommand())
+        {
+            revision.Transaction = tx;
+            revision.CommandText = """
+                INSERT INTO classroom_revisions(id,classroom_id,revision,layout_json,created_by,created_at)
+                VALUES(@id,@room,@version,@layout,@actor,@now)
+                """;
+            revision.Parameters.AddWithValue("@id", revisionId);
+            revision.Parameters.AddWithValue("@room", id);
+            revision.Parameters.AddWithValue("@version", expectedVersion + 1);
+            revision.Parameters.AddWithValue("@layout", layoutJson);
+            revision.Parameters.AddWithValue("@actor", actorId);
+            revision.Parameters.AddWithValue("@now", now);
+            revision.ExecuteNonQuery();
+        }
+        tx.Commit();
+        using var read = c.CreateCommand();
+        read.CommandText = $"SELECT {ClassroomColumns} FROM classrooms WHERE id=@id";
+        read.Parameters.AddWithValue("@id", id);
+        using var r = read.ExecuteReader();
+        return r.Read() ? ReadClassroom(r) : null;
+    }
+
     private static void AddClassroom(SqliteCommand cmd, ClassroomRecord x)
     {
         cmd.Parameters.AddWithValue("@id", x.Id);

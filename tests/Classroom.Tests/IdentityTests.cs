@@ -487,7 +487,7 @@ public sealed class IdentityTests
         var teacher = env.LoginAuth("plain_teacher", CoreEnv.UserLogin);
 
         env.ThrowsCode(() => env.Core.ListUsers(teacher), "FORBIDDEN");
-        env.ThrowsCode(() => env.Core.ListAudit(teacher), "FORBIDDEN");
+        Assert.NotEmpty(Json(env.Core.ListAudit(teacher)).EnumerateArray());
         env.ThrowsCode(() => env.Core.GetSettings(teacher), "FORBIDDEN");
         env.ThrowsCode(() => env.Core.CreateBackup(teacher), "FORBIDDEN");
         env.ThrowsCode(() => env.Core.CreateUser(teacher, Json(new { username = "sneaky", password = CoreEnv.UserLogin })), "FORBIDDEN");

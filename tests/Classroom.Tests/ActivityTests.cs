@@ -668,7 +668,7 @@ public sealed class ActivityTests
     }
 
     [Fact]
-    public async Task AuditLog_IsAdminOnly_NewestFirst_AndSupportsBeforeIdPagination()
+    public async Task AuditLog_AdminSeesAll_TeacherSeesOwn_AndSupportsBeforeIdPagination()
     {
         using var env = new CoreEnv();
         var room = env.CreateClassroom("Audit room", "9");
@@ -703,9 +703,21 @@ public sealed class ActivityTests
         Assert.Equal(JsonValueKind.Null, createUser.GetProperty("error").ValueKind);
         Assert.Equal(room, createUser.GetProperty("details").GetProperty("classroomIds")[0].GetString());
 
-        // non-admins are refused
+        // teacher sees only own actions and cannot widen the scope through actorId
         var teacher = env.LoginAuth("audit_teacher", CoreEnv.UserLogin);
-        env.ThrowsCode(() => env.Core.ListAudit(teacher), "FORBIDDEN");
+        var own = Json(env.Core.ListAudit(teacher, 1000)).EnumerateArray().ToList();
+        Assert.NotEmpty(own);
+        Assert.All(own, a =>
+        {
+            Assert.Equal(teacher.Actor.Id, a.Text("actorId"));
+            Assert.Equal("user", a.Text("actorType"));
+        });
+        Assert.DoesNotContain(own, a => a.Text("action") is "user.create" or "settings.update");
+        var forged = Json(env.Core.ListAudit(teacher, 1000, actorId: env.Admin.Actor.Id)).EnumerateArray().ToList();
+        Assert.All(forged, a => Assert.Equal(teacher.Actor.Id, a.Text("actorId")));
+        Assert.DoesNotContain(forged, a => a.Text("action") is "user.create" or "settings.update");
+        var foreignAction = Json(env.Core.ListAudit(teacher, 1000, action: "user.create")).EnumerateArray().ToList();
+        Assert.Empty(foreignAction);
         env.ThrowsCode(() => env.Core.ListAudit(null), "AUTH_INVALID");
     }
 

@@ -361,6 +361,7 @@ public sealed partial class ServerCore
 
         await ExpireCommandsAsync(now, ct);
         await ExpireLeasesAsync(now, ct);
+        await ExpireDeliveriesAsync(now, ct);
         if (now - _lastPolicySweep >= 1000)
         {
             _lastPolicySweep = now;
@@ -445,6 +446,7 @@ public sealed partial class ServerCore
             case "telemetry.history.response": await TelemetryFromWorkstationAsync(connection, ws, e, ct); break;
             case "file.progress": await FileProgressAsync(connection, ws, e, ct); break;
             case "file.result": await FileResultAsync(connection, ws, e, ct); break;
+            case "delivery.ack": await DeliveryAckAsync(connection, ws, e, ct); break;
             default: throw new ProtocolException("UNKNOWN_MESSAGE", $"Неизвестный тип сообщения: {e.Type}");
         }
     }
@@ -486,6 +488,7 @@ public sealed partial class ServerCore
             await SendPolicyDesiredAsync(connection, state, ct);
         }
         await SendFileInstructionsAsync(ws.Id, now, ct);
+        await PushPendingDeliveriesAsync(ws.Id, ct);
         if (HasTelemetrySubscribers(ws.Id))
             await SendAsync(connection, "telemetry.start", new { requestId = "tm-" + ws.Id, workstationId = ws.Id, intervalMs = 1000 }, ct);
         await PublishEventAsync("workstation.modules", new { workstationId = ws.Id, modules = modules.Select(x => new { x.Module, x.Version }) },
@@ -572,7 +575,7 @@ public sealed partial class ServerCore
         {
             if (c.Auth.Actor.IsTeacher && classroomId is not null &&
                 !_store.GetUserClassroomIds(c.SubjectId).Contains(classroomId)) continue;
-            if (c.Auth.Actor.IsTeacher && classroomId is null) continue;
+            if (c.Auth.Actor.IsTeacher && classroomId is null && !type.StartsWith("student.session.", StringComparison.Ordinal)) continue;
             if (!TopicMatches(c, type)) continue;
             deliver.Add(c);
         }

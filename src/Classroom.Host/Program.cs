@@ -208,6 +208,7 @@ Endpoints.MapIdentity(app);
 Endpoints.MapStudents(app);
 Endpoints.MapControl(app);
 Endpoints.MapFiles(app);
+Endpoints.MapDeliveries(app);
 Endpoints.MapActivity(app);
 
 app.Map("/ws", async (HttpContext http, ServerCore service) =>

@@ -136,3 +136,23 @@ public sealed record HelpRequestRecord(
 
 public sealed record RetentionCounts(
     int PolicyRevisions, int CommandBatches, int Commands, int Events, int Diagnostics, int Audit, int FileTransfers);
+
+public sealed class DeliveryRecord
+{
+    public required string Id { get; set; }
+    public required string InitiatorId { get; set; }
+    public required string IdempotencyKey { get; set; }
+    public string Text { get; set; } = "";
+    public string? FileName { get; set; }
+    public long SizeBytes { get; set; }
+    public string? Sha256 { get; set; }
+    public string? StorageKey { get; set; }
+    public string State { get; set; } = "draft";
+    public long CreatedAt { get; set; }
+    public long UpdatedAt { get; set; }
+    public long ExpiresAt { get; set; }
+    public string? RetryOf { get; set; }
+}
+
+public sealed record DeliveryTargetRecord(
+    string DeliveryId, string WorkstationId, string Status, string? Error, long? DeliveredAt, long UpdatedAt);

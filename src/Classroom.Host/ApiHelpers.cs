@@ -36,7 +36,8 @@ internal static class ApiHelpers
             "AUTH_INVALID" => 401,
             "FORBIDDEN" => 403,
             "NOT_FOUND" => 404,
-            "CONFLICT" or "LEASE_BUSY" or "LEASE_EXPIRED" or "LEASE_NOT_HELD" or "ALREADY_TERMINAL" => 409,
+            "CONFLICT" or "LEASE_BUSY" or "LEASE_EXPIRED" or "LEASE_NOT_HELD" or "ALREADY_TERMINAL" or
+                "VERSION_CONFLICT" => 409,
             "RATE_LIMITED" => 429,
             "TARGET_OFFLINE" or "TARGET_INACTIVE" or "TARGET_DISABLED" or "MODULE_UNAVAILABLE" or
                 "QUOTA_EXCEEDED" or "TRANSPORT_UNAVAILABLE" or "NO_TRANSPORT" or "DEFERRED_NOT_ALLOWED" or

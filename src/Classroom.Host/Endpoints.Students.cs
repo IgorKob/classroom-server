@@ -27,20 +27,23 @@ internal static partial class Endpoints
         app.MapPost("/api/v1/student/auth/register", async (HttpContext h, ServerCore core) =>
         {
             var body = await h.BodyAsync();
-            return ApiHelpers.Handle(() => core.StudentRegister(body.RequiredText("username"), body.RequiredText("password"),
-                body.Text("displayName"), h.Connection.RemoteIpAddress?.ToString(), h.Request.Headers.UserAgent.ToString()));
+            return await ApiHelpers.HandleAsync(h, () => core.StudentRegisterAndAnnounceAsync(
+                body.RequiredText("username"), body.RequiredText("password"), body.Text("displayName"),
+                h.Connection.RemoteIpAddress?.ToString(), h.Request.Headers.UserAgent.ToString(), h.RequestAborted));
         }).RequireRateLimiting("student-register");
         app.MapPost("/api/v1/student/auth/login", async (HttpContext h, ServerCore core) =>
         {
             var body = await h.BodyAsync();
-            return ApiHelpers.Handle(() => core.StudentLogin(body.RequiredText("username"), body.RequiredText("password"),
-                h.Connection.RemoteIpAddress?.ToString(), h.Request.Headers.UserAgent.ToString()));
+            return await ApiHelpers.HandleAsync(h, () => core.StudentLoginAndAnnounceAsync(
+                body.RequiredText("username"), body.RequiredText("password"),
+                h.Connection.RemoteIpAddress?.ToString(), h.Request.Headers.UserAgent.ToString(), h.RequestAborted));
         }).RequireRateLimiting("login");
         app.MapGet("/api/v1/student/auth/me", (HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.GetStudentMe(ApiHelpers.Bearer(h.Request))));
-        app.MapPost("/api/v1/student/auth/logout", (HttpContext h, ServerCore core) =>
+        app.MapPost("/api/v1/student/auth/logout", async (HttpContext h, ServerCore core) =>
         {
-            core.StudentLogout(ApiHelpers.Bearer(h.Request), h.Connection.RemoteIpAddress?.ToString());
+            await core.StudentLogoutAndAnnounceAsync(ApiHelpers.Bearer(h.Request),
+                h.Connection.RemoteIpAddress?.ToString(), h.RequestAborted);
             return Results.Json(new { ok = true });
         });
     }

@@ -61,6 +61,11 @@ internal static partial class Endpoints
         });
         app.MapGet("/api/v1/classrooms/{id}", (string id, HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.GetClassroom(h.Auth(core), id)));
+        app.MapPatch("/api/v1/classrooms/{id}/layout", async (string id, HttpContext h, ServerCore core) =>
+        {
+            var body = await h.BodyAsync();
+            return await ApiHelpers.HandleAsync(h, () => Task.FromResult(core.SaveClassroomLayout(h.Auth(core), id, body)));
+        });
         app.MapPatch("/api/v1/classrooms/{id}", async (string id, HttpContext h, ServerCore core) =>
         {
             var body = await h.BodyAsync();

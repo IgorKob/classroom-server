@@ -26,7 +26,9 @@ public sealed partial class ServerCore
         var allowed = AllowedClassroomIds(ctx.Actor).ToHashSet(StringComparer.Ordinal);
         if (classroomId is not null) EnsureClassroomAccess(ctx.Actor, classroomId);
         return _store.ListEvents(afterId, Math.Clamp(limit, 1, 1000), type, classroomId)
-            .Where(e => ctx.Actor.IsAdmin || (e.ClassroomId is not null && allowed.Contains(e.ClassroomId)))
+            .Where(e => ctx.Actor.IsAdmin
+                || (e.ClassroomId is not null && allowed.Contains(e.ClassroomId))
+                || e.Type.StartsWith("student.session.", StringComparison.Ordinal))
             .Select(e => (object)new
             {
                 id = e.Id, type = e.Type, at = e.At, workstationId = e.WorkstationId, classroomId = e.ClassroomId,
@@ -34,16 +36,40 @@ public sealed partial class ServerCore
             }).ToList();
     }
 
-    public IReadOnlyList<object> ListAudit(AuthContext? auth, int limit = 200, long? beforeId = null)
+    public IReadOnlyList<object> ListAudit(AuthContext? auth, int limit = 200, long? beforeId = null,
+        string? action = null, string? actorId = null, string? result = null, string? targetType = null,
+        string? search = null, long? from = null, long? to = null)
     {
-        RequireAdmin(auth);
-        return _store.ListAudit(Math.Clamp(limit, 1, 1000), beforeId).Select(a => (object)new
+        var ctx = RequireUser(auth);
+        action = AuditFilter(action, 96, "action");
+        result = AuditFilter(result, 32, "result");
+        targetType = AuditFilter(targetType, 64, "targetType");
+        search = AuditFilter(search, 200, "search");
+        var isAdmin = ctx.Actor.IsAdmin;
+        actorId = isAdmin ? AuditFilter(actorId, 128, "actorId") : ctx.Actor.Id;
+        if (from is not null && to is not null && from > to)
+            throw new ProtocolException("VALIDATION_ERROR", "Начало периода больше конца периода");
+        if (from is < 0 || to is < 0)
+            throw new ProtocolException("VALIDATION_ERROR", "Границы периода не могут быть отрицательными");
+        var actorType = isAdmin ? null : "user";
+        return _store.ListAudit(Math.Clamp(limit, 1, 1000), beforeId, action, actorId, result, targetType,
+                search, from, to, actorType).Select(a => (object)new
         {
             id = a.Id, at = a.At, actorType = a.ActorType, actorId = a.ActorId, actorRole = a.ActorRole,
             action = a.Action, targetType = a.TargetType, targetId = a.TargetId, classroomId = a.ClassroomId,
             result = a.Result, error = a.Error, correlationId = a.CorrelationId, ip = a.Ip,
             details = ParseJson(a.DetailsJson),
         }).ToList();
+    }
+
+    private static string? AuditFilter(string? value, int maxLength, string name)
+    {
+        if (value is null) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0) return null;
+        if (trimmed.Length > maxLength)
+            throw new ProtocolException("VALIDATION_ERROR", $"Фильтр '{name}' слишком длинный");
+        return trimmed;
     }
 
     public object CreateBackup(AuthContext? auth)
@@ -304,6 +330,12 @@ public sealed partial class ServerCore
         if (count > 0)
             await PublishEventAsync("file.expired", new { count }, null, null, "info", ct);
         return count;
+    }
+
+    public Task<object> RunRetentionAsync(AuthContext? auth, CancellationToken ct = default)
+    {
+        RequireAdmin(auth);
+        return RunRetentionAsync(ct);
     }
 
     public async Task<object> RunRetentionAsync(CancellationToken ct = default)

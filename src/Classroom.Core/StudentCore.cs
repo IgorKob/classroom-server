@@ -175,4 +175,43 @@ public sealed partial class ServerCore
                 sessionId = auth.Session.Id,
             }));
     }
+
+    public async Task<object> StudentLoginAndAnnounceAsync(string username, string credential, string? ip,
+        string? clientVersion, CancellationToken ct = default)
+    {
+        var result = StudentLogin(username, credential, ip, clientVersion);
+        await AnnounceStudentSessionAsync(result, "student.session.started", ct);
+        return result;
+    }
+
+    public async Task<object> StudentRegisterAndAnnounceAsync(string username, string credential, string? displayName,
+        string? ip, string? clientVersion, CancellationToken ct = default)
+    {
+        var result = StudentRegister(username, credential, displayName, ip, clientVersion);
+        await AnnounceStudentSessionAsync(result, "student.session.started", ct);
+        return result;
+    }
+
+    public async Task StudentLogoutAndAnnounceAsync(string? accessValue, string? ip = null,
+        CancellationToken ct = default)
+    {
+        var auth = AuthenticateStudent(accessValue) ?? throw new ProtocolException("AUTH_INVALID", "Требуется вход студента");
+        StudentLogout(accessValue, ip);
+        await PublishEventAsync("student.session.ended", new
+        {
+            studentId = auth.Student.Id, username = auth.Student.Username, displayName = auth.Student.DisplayName,
+            reason = "logout",
+        }, null, null, "info", ct);
+    }
+
+    private async Task AnnounceStudentSessionAsync(object result, string type, CancellationToken ct)
+    {
+        var auth = AuthenticateStudent(JsonSerializer.SerializeToElement(result).Text("token"));
+        if (auth is null) return;
+        await PublishEventAsync(type, new
+        {
+            studentId = auth.Student.Id, username = auth.Student.Username, displayName = auth.Student.DisplayName,
+            reason = "login",
+        }, null, null, "info", ct);
+    }
 }

@@ -58,7 +58,8 @@ public sealed partial class ClassroomStore
                     (3,'classroom_leases',@now),
                     (4,'help_requests',@now),
                     (5,'source_build',@now),
-                    (6,'student_accounts',@now);
+                    (6,'student_accounts',@now),
+                    (7,'teacher_deliveries',@now);
                 """;
             cmd.Parameters.AddWithValue("@now", Now());
             cmd.ExecuteNonQuery();
@@ -231,6 +232,21 @@ public sealed partial class ClassroomStore
             status TEXT NOT NULL CHECK(status IN ('new','accepted','completed','cancelled')),
             created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, accepted_by TEXT REFERENCES users(id),
             accepted_at INTEGER, completed_at INTEGER);
+        CREATE TABLE IF NOT EXISTS deliveries(
+            id TEXT PRIMARY KEY, initiator_id TEXT NOT NULL REFERENCES users(id),
+            idempotency_key TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', file_name TEXT,
+            size_bytes INTEGER NOT NULL DEFAULT 0 CHECK(size_bytes>=0), sha256 TEXT, storage_key TEXT,
+            state TEXT NOT NULL CHECK(state IN ('draft','ready','cancelled','expired')),
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+            retry_of TEXT REFERENCES deliveries(id),
+            UNIQUE(initiator_id, idempotency_key));
+        CREATE INDEX IF NOT EXISTS ix_deliveries_created ON deliveries(created_at DESC);
+        CREATE INDEX IF NOT EXISTS ix_deliveries_expiry ON deliveries(expires_at);
+        CREATE TABLE IF NOT EXISTS delivery_targets(
+            delivery_id TEXT NOT NULL REFERENCES deliveries(id), workstation_id TEXT NOT NULL REFERENCES workstations(id),
+            status TEXT NOT NULL CHECK(status IN ('waiting','delivered','failed','cancelled','expired')),
+            error TEXT, delivered_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY(delivery_id, workstation_id));
+        CREATE INDEX IF NOT EXISTS ix_delivery_targets_ws ON delivery_targets(workstation_id, status);
         """;
 
     public static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -318,20 +334,66 @@ public sealed partial class ClassroomStore
         return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
-    public IReadOnlyList<AuditRecord> ListAudit(int limit = 200, long? beforeId = null, string? action = null)
+    public IReadOnlyList<AuditRecord> ListAudit(int limit = 200, long? beforeId = null, string? action = null,
+        string? actorId = null, string? result = null, string? targetType = null, string? search = null,
+        long? from = null, long? to = null, string? actorType = null)
     {
         using var c = Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = """
+        var where = new List<string> { "(@before IS NULL OR id < @before)" };
+        cmd.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 1000));
+        cmd.Parameters.AddWithValue("@before", (object?)beforeId ?? DBNull.Value);
+        if (action is not null)
+        {
+            where.Add("action = @action");
+            cmd.Parameters.AddWithValue("@action", action);
+        }
+        if (actorId is not null)
+        {
+            where.Add("actor_id = @actorId");
+            cmd.Parameters.AddWithValue("@actorId", actorId);
+        }
+        if (actorType is not null)
+        {
+            where.Add("actor_type = @actorType");
+            cmd.Parameters.AddWithValue("@actorType", actorType);
+        }
+        if (result is not null)
+        {
+            where.Add("result = @result");
+            cmd.Parameters.AddWithValue("@result", result);
+        }
+        if (targetType is not null)
+        {
+            where.Add("target_type = @targetType");
+            cmd.Parameters.AddWithValue("@targetType", targetType);
+        }
+        if (from is not null)
+        {
+            where.Add("at >= @from");
+            cmd.Parameters.AddWithValue("@from", from.Value);
+        }
+        if (to is not null)
+        {
+            where.Add("at <= @to");
+            cmd.Parameters.AddWithValue("@to", to.Value);
+        }
+        if (search is not null)
+        {
+            where.Add("""
+                (action LIKE @search ESCAPE '\' OR COALESCE(error,'') LIKE @search ESCAPE '\'
+                 OR COALESCE(details_json,'') LIKE @search ESCAPE '\' OR COALESCE(target_id,'') LIKE @search ESCAPE '\'
+                 OR COALESCE(actor_id,'') LIKE @search ESCAPE '\' OR COALESCE(target_type,'') LIKE @search ESCAPE '\')
+                """);
+            cmd.Parameters.AddWithValue("@search", "%" + EscapeLike(search) + "%");
+        }
+        cmd.CommandText = $"""
             SELECT id,at,actor_type,actor_id,actor_role,action,target_type,target_id,classroom_id,
                    result,error,correlation_id,ip,details_json
             FROM audit_logs
-            WHERE (@before IS NULL OR id < @before) AND (@action IS NULL OR action = @action)
+            WHERE {string.Join(" AND ", where)}
             ORDER BY id DESC LIMIT @limit
             """;
-        cmd.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 1000));
-        cmd.Parameters.AddWithValue("@before", (object?)beforeId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@action", (object?)action ?? DBNull.Value);
         using var r = cmd.ExecuteReader();
         var list = new List<AuditRecord>();
         while (r.Read())
@@ -340,6 +402,11 @@ public sealed partial class ClassroomStore
                 NStr(r, 11), NStr(r, 12), r.GetString(13)));
         return list;
     }
+
+    private static string EscapeLike(string value) => value
+        .Replace("\\", "\\\\", StringComparison.Ordinal)
+        .Replace("%", "\\%", StringComparison.Ordinal)
+        .Replace("_", "\\_", StringComparison.Ordinal);
 
     public long AddEvent(string type, long at, string? workstationId, string? classroomId,
         string severity, string payloadJson)

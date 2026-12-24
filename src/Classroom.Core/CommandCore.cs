@@ -69,6 +69,16 @@ public sealed partial class ServerCore
         return m == "power" || a is "shutdown" or "reboot" or "poweroff" or "restart" or "power.off" or "power.reboot";
     }
 
+    /// <summary>Терминальные/оболочечные команды — только для администратора, включая повтор старых операций.</summary>
+    private static bool IsTerminalOperation(string module, string action)
+    {
+        var m = module.ToLowerInvariant();
+        var a = action.ToLowerInvariant();
+        var root = m.Split('.')[0];
+        return root is "terminal" or "shell" or "console" or "cmd" or "powershell" or "pwsh" or "bash" or "sh"
+               || a.Contains("terminal", StringComparison.Ordinal);
+    }
+
     public async Task<object> CreateCommandsAsync(AuthContext? auth, JsonElement body, string? envelopeKey,
         CancellationToken ct = default, IReadOnlyDictionary<string, (string RetryOf, int Attempt)>? retryInfo = null)
     {
@@ -79,6 +89,8 @@ public sealed partial class ServerCore
         var action = body.RequiredText("action").Trim();
         if (!ActionPattern.IsMatch(module) || !ActionPattern.IsMatch(action))
             throw new ProtocolException("VALIDATION_ERROR", "Некорректный module или action");
+        if (!ctx.Actor.IsAdmin && IsTerminalOperation(module, action))
+            throw new ProtocolException("FORBIDDEN", "Терминальные команды доступны только администратору");
         var mode = body.Text("mode") ?? "immediate";
         if (mode is not ("immediate" or "deferred")) throw new ProtocolException("VALIDATION_ERROR", "mode: immediate или deferred");
         var parametersElement = body.ObjectOrEmpty("parameters");
@@ -194,8 +206,7 @@ public sealed partial class ServerCore
         {
             ["mode"] = mode, ["module"] = module, ["action"] = action, ["targetCount"] = commands.Count,
         };
-        if (string.Equals(module, "terminal", StringComparison.OrdinalIgnoreCase) ||
-            action.Contains("terminal", StringComparison.OrdinalIgnoreCase))
+        if (IsTerminalOperation(module, action))
         {
             auditDetails["parametersSha256"] = CanonicalJson.Hash(parametersJson);
             auditDetails["parametersLength"] = parametersJson.Length;

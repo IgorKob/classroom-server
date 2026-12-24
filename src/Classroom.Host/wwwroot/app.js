@@ -7,7 +7,7 @@
     auth: sessionStorage.getItem(AUTH_KEY) || '',
     user: null,
     view: 'classrooms',
-    data: { classrooms: [], workstations: [], batches: [], policies: [], files: [], audits: [], users: [], students: [], studentLogins: [], leases: {} },
+    data: { classrooms: [], workstations: [], batches: [], policies: [], files: [], audits: [], users: [], students: [], studentLogins: [], leases: {}, deliveries: [] },
     pcFilter: 'all',
     busy: false,
     toastTimer: 0,
@@ -107,17 +107,18 @@
     el('side-user').textContent = ctx.user.displayName || ctx.user.username || ctx.user.id;
     el('nav-journal').hidden = ctx.user.role !== 'admin';
     el('nav-students').hidden = ctx.user.role !== 'admin';
+    el('nav-employees').hidden = ctx.user.role !== 'admin';
     const requested = location.hash.slice(1);
-    const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'journal']
-      : ['classrooms', 'workstations', 'commands', 'policies', 'files'];
+    const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'employees', 'deliveries', 'journal']
+      : ['classrooms', 'workstations', 'commands', 'policies', 'files', 'deliveries'];
     ctx.view = allowed.includes(requested) ? requested : 'classrooms';
     applyNav();
     await loadAll();
   }
 
   function allowedViews() {
-    return ctx.user?.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'journal']
-      : ['classrooms', 'workstations', 'commands', 'policies', 'files'];
+    return ctx.user?.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'employees', 'deliveries', 'journal']
+      : ['classrooms', 'workstations', 'commands', 'policies', 'files', 'deliveries'];
   }
 
   function applyNav() {
@@ -126,7 +127,8 @@
       else link.removeAttribute('aria-current');
     });
     el('crumb-current').textContent = {
-      classrooms: 'Аудитории', workstations: 'ПК', commands: 'Команды', policies: 'Политики', files: 'Файлы', students: 'Студенты', journal: 'Журнал',
+      classrooms: 'Аудитории', workstations: 'ПК', commands: 'Команды', policies: 'Политики', files: 'Файлы',
+      students: 'Студенты', employees: 'Сотрудники', deliveries: 'Сообщения', journal: 'Журнал',
     }[ctx.view] || 'Аудитории';
   }
 
@@ -150,6 +152,8 @@
     setCount('count-policies', ctx.data.policies.length);
     setCount('count-files', ctx.data.files.length);
     setCount('count-students', ctx.data.students.length);
+    setCount('count-employees', ctx.data.users.length);
+    setCount('count-deliveries', ctx.data.deliveries.length);
   }
 
   async function loadAll(silent = false) {
@@ -159,7 +163,10 @@
       const [rooms, pcs, batches, policies, files] = await Promise.all([
         api('classrooms'), api('workstations'), api('batches?limit=100'), api('policies'), api('file-transfers'),
       ]);
-      const users = ctx.user.role === 'admin' ? await api('users') : [];
+      const [users, deliveries] = await Promise.all([
+        ctx.user.role === 'admin' ? api('users') : [],
+        api('deliveries?limit=100'),
+      ]);
       const leases = {};
       await Promise.all(rooms.map(async room => {
         try { leases[room.id] = await api('classrooms/' + encodeURIComponent(room.id) + '/lease'); }
@@ -172,7 +179,7 @@
       if (ctx.user.role === 'admin') {
         [students, studentLogins] = await Promise.all([api('students'), api('students/activity?limit=100')]);
       }
-      ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, students, studentLogins, leases };
+      ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, students, studentLogins, leases, deliveries };
       el('api-status').textContent = 'API подключён';
       el('api-mark').classList.remove('live-mark--down');
       updateCounts();
@@ -275,7 +282,7 @@
           <div><dt>обновлена</dt><dd>${esc(fmtDate(room.updatedAt))}</dd></div>
         </dl>
         ${activeLease ? `<div class="room-lease"><span><strong>${mine ? 'Вы' : esc(ctx.user.role === 'admin' ? userName(lease.holderId) : 'Преподаватель')}</strong> · сеанс управления</span><span class="nowrap">до ${esc(fmtTime(lease.expiresAt))}</span></div>` : ''}
-        <div class="form-actions" style="margin-top:14px">${leaseAction}<a class="text-link" href="#workstations">ПК аудитории <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow"></use></svg></a></div>
+        <div class="form-actions" style="margin-top:14px"><button class="btn btn-secondary btn-sm" type="button" data-action="room-layout" data-id="${esc(room.id)}">Схема</button>${leaseAction}</div>
       </article>`;
     }).join('');
     const actions = [
@@ -502,9 +509,120 @@
       ${students.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Студент</th><th>Логин</th><th>Статус</th><th>Последний вход</th><th class="actions-col">Действия</th></tr></thead><tbody>${studentRows}</tbody></table></div></div>` : empty('Профилей студентов пока нет. Добавьте первый профиль.')}`;
   }
 
+  function deliveryLabel(status) {
+    return { draft: 'ожидает файл', ready: 'отправлено', waiting: 'ожидает', delivered: 'доставлено',
+      failed: 'ошибка', partial: 'частично', cancelled: 'отменено', expired: 'истекло' }[status] || status;
+  }
+
+  function formatBytes(bytes) {
+    const value = Number(bytes) || 0;
+    if (value < 1024) return value + ' Б';
+    if (value < 1024 * 1024) return (value / 1024).toFixed(1).replace('.', ',') + ' КБ';
+    return (value / 1024 / 1024).toFixed(1).replace('.', ',') + ' МБ';
+  }
+
+  function renderDeliveries() {
+    const rows = ctx.data.deliveries.map(delivery => {
+      const targets = delivery.targets || [];
+      const recipients = targets.map(target =>
+        `<span class="sub">${esc(target.displayName || target.workstationId)} — ${esc(deliveryLabel(target.status))}${target.error ? ' · ' + esc(target.error) : ''}</span>`
+      ).join('') || '<span class="muted">нет получателей</span>';
+      const attachment = delivery.attachment
+        ? `<span class="sub">${esc(delivery.attachment.fileName)} · ${esc(formatBytes(delivery.attachment.sizeBytes))}${delivery.attachment.uploaded ? '' : ' · не загружен'}</span>`
+        : '';
+      const author = ctx.user.role === 'admin' ? userName(delivery.initiatorId)
+        : delivery.initiatorId === ctx.user.id ? (ctx.user.displayName || ctx.user.username) : 'сотрудник';
+      return `<tr>
+        <td data-label="Создано"><time class="mono">${esc(fmtDate(delivery.createdAt))}</time></td>
+        <td data-label="Автор">${esc(author)}</td>
+        <td data-label="Сообщение"><span class="name">${esc(delivery.text || 'Файл')}</span>${attachment}</td>
+        <td data-label="Получатели">${recipients}</td>
+        <td data-label="Статус">${badge(deliveryLabel(delivery.status))}${delivery.retryOf ? `<span class="sub mono">повтор ${esc(shortId(delivery.retryOf))}</span>` : ''}</td>
+      </tr>`;
+    }).join('');
+    return `${pageHead('Сообщения', '<button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>')}
+      <p class="panel-footnote" style="margin:0 0 16px">Текст и вложения, отправленные преподавателями выбранным ПК.</p>
+      ${rows ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Создано</th><th>Автор</th><th>Сообщение</th><th>Получатели</th><th>Статус</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Сообщений пока нет.')}`;
+  }
+
+  function renderEmployees() {
+    const users = ctx.data.users || [];
+    const rows = users.map(user => {
+      const rooms = (user.classroomIds || []).map(roomName).join(', ') || '—';
+      const active = user.status === 'active' && !user.deletedAt;
+      const action = `<div class="row-actions"><button class="btn btn-secondary btn-sm" type="button" data-action="edit-employee" data-id="${esc(user.id)}">Изменить</button>
+        <button class="btn ${active ? 'btn-danger' : 'btn-secondary'} btn-sm" type="button" data-action="${active ? 'disable-employee' : 'enable-employee'}" data-id="${esc(user.id)}">${active ? 'Отключить' : 'Включить'}</button></div>`;
+      return `<tr>
+        <td data-label="Сотрудник"><span class="name">${esc(user.displayName || user.username)}</span><span class="sub mono">${esc(user.username)}</span></td>
+        <td data-label="Роль">${user.role === 'admin' ? 'Администратор' : 'Преподаватель'}</td>
+        <td data-label="Аудитории">${esc(rooms)}</td>
+        <td data-label="Статус">${badge(active ? 'active' : 'disabled')}</td>
+        <td data-label="Последний вход"><time class="mono">${esc(fmtStamp(user.lastLoginAt))}</time></td>
+        <td data-label="Действия">${action}</td>
+      </tr>`;
+    }).join('');
+    return `${pageHead('Сотрудники', '<button class="btn btn-primary" type="button" data-action="new-employee">Добавить преподавателя</button><button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>')}
+      <p class="panel-footnote" style="margin:0 0 16px">Учётные записи преподавателей и администраторов. Начальный пароль передаётся сотруднику вне панели.</p>
+      ${users.length ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Сотрудник</th><th>Роль</th><th>Аудитории</th><th>Статус</th><th>Последний вход</th><th class="actions-col">Действия</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Сотрудников пока нет.')}`;
+  }
+
+  function roomLayoutSvg(room) {
+    const layout = room.layout;
+    if (!layout || layout.schemaVersion !== 3) return '<p class="empty-state">Схема ещё не создана в редакторе.</p>';
+    const width = Number(room.width), height = Number(room.height);
+    if (!(width > 0) || !(height > 0)) return '<p class="empty-state">Некорректный размер аудитории.</p>';
+    const color = value => /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#264e4d';
+    const groups = Array.isArray(layout.groups) ? layout.groups : [];
+    const groupFor = id => groups.filter(group => Array.isArray(group.workstationIds) && group.workstationIds.includes(id));
+    const objects = Array.isArray(layout.objects) ? layout.objects : [];
+    const parts = [`<rect x="2" y="2" width="${width - 4}" height="${height - 4}" fill="#fff" stroke="#294c4c" stroke-width="4"/>`];
+    const openings = objects.filter(item => item && item.type === 'opening');
+    openings.forEach(item => {
+      const offset = Number(item.offset), length = Number(item.length);
+      if (!Number.isFinite(offset) || !Number.isFinite(length)) return;
+      const horizontal = item.edge === 'top' || item.edge === 'bottom';
+      const x1 = horizontal ? offset - length / 2 : item.edge === 'left' ? 0 : width;
+      const x2 = horizontal ? offset + length / 2 : x1;
+      const y1 = horizontal ? (item.edge === 'top' ? 0 : height) : offset - length / 2;
+      const y2 = horizontal ? y1 : offset + length / 2;
+      parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="12"/>`);
+      parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${item.opening === 'window' ? '#317b94' : '#264e4d'}" stroke-width="${item.opening === 'window' ? 6 : 3}"/>`);
+      if (item.opening === 'door') {
+        const leaf = Math.min(length, width / 6);
+        parts.push(`<path d="M ${x1} ${y1} l 0 ${leaf}" fill="none" stroke="#264e4d" stroke-width="3"/>`);
+      }
+    });
+    objects.filter(item => item && item.type === 'line').forEach(item => {
+      if (!Array.isArray(item.points) || item.points.length < 2) return;
+      const points = item.points.map(point => `${Number(point[0])},${Number(point[1])}`).join(' ');
+      parts.push(item.line === 'passage'
+        ? `<polyline points="${points}" fill="none" stroke="#b7cfcc" stroke-width="${Number(item.width) || 24}" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>`
+        : `<polyline points="${points}" fill="none" stroke="#4e6665" stroke-width="2" stroke-dasharray="7 5"/>`);
+    });
+    objects.filter(item => item && item.type === 'piece').forEach(item => {
+      const x = Number(item.x), y = Number(item.y), w = Number(item.w), h = Number(item.h), r = Number(item.rotation) || 0;
+      const label = esc(item.label || '');
+      parts.push(`<g transform="rotate(${r} ${x} ${y})">${item.shape === 'ellipse'
+        ? `<ellipse cx="${x}" cy="${y}" rx="${w / 2}" ry="${h / 2}" fill="#f2f6f5" stroke="#7f9694" stroke-width="2"/>`
+        : `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="4" fill="#f2f6f5" stroke="#7f9694" stroke-width="2"/>`}
+        <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#294c4c">${label}</text></g>`);
+    });
+    objects.filter(item => item && item.type === 'workstation').forEach(item => {
+      const x = Number(item.x), y = Number(item.y), r = Number(item.rotation) || 0;
+      const w = 64, h = 36, memberships = groupFor(item.workstationId);
+      const pc = ctx.data.workstations.find(candidate => candidate.id === item.workstationId);
+      const label = esc((pc?.displayName || pc?.name || item.workstationId || 'ПК').slice(0, 12));
+      const stroke = memberships.length ? color(memberships[0].color) : '#496c6a';
+      const dots = memberships.map((group, index) => `<circle cx="${x - w / 2 + 8 + index * 10}" cy="${y + h / 2 - 6}" r="3" fill="${color(group.color)}"/>`).join('');
+      parts.push(`<g transform="rotate(${r} ${x} ${y})"><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="7" fill="#eef6f4" stroke="${stroke}" stroke-width="${memberships.length ? 3 : 1.5}"/><text x="${x}" y="${y - 2}" text-anchor="middle" dominant-baseline="middle" font-size="12" fill="#173a39">${label}</text>${dots}</g>`);
+    });
+    const legend = groups.map(group => `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><i style="width:10px;height:10px;border-radius:2px;background:${color(group.color)}"></i>${esc(group.name)}</span>`).join('');
+    return `<div style="overflow:auto;max-height:68vh"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Схема аудитории" style="display:block;width:100%;min-width:520px;height:auto">${parts.join('')}</svg></div>${legend ? `<p class="panel-footnote">${legend}</p>` : ''}`;
+  }
+
   function render() {
     if (!ctx.user) return;
-    const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, students: renderStudents, journal: renderJournal };
+    const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, students: renderStudents, employees: renderEmployees, deliveries: renderDeliveries, journal: renderJournal };
     el('loading-note').hidden = true;
     el('view-root').innerHTML = (renderers[ctx.view] || renderClassrooms)();
   }
@@ -649,6 +767,47 @@
     });
   }
 
+  function showRoomLayout(roomId) {
+    const room = ctx.data.classrooms.find(item => item.id === roomId);
+    if (!room) return;
+    modalBase(`${room.number} · ${room.name}`, '', roomLayoutSvg(room));
+  }
+
+  function showEmployeeModal(userId) {
+    const user = userId ? ctx.data.users.find(item => item.id === userId) : null;
+    const rooms = ctx.data.classrooms.map(room => {
+      const selected = user && (user.classroomIds || []).includes(room.id) ? 'selected' : '';
+      return `<option value="${esc(room.id)}" ${selected}>${esc(room.number)} · ${esc(room.name)}</option>`;
+    }).join('');
+    modalBase(user ? 'Профиль сотрудника' : 'Новый преподаватель', '', `<form id="modal-form">
+      <div class="field"><label for="employee-username">Логин</label><input id="employee-username" name="username" type="text" minlength="3" maxlength="64" pattern="[A-Za-z0-9_.\\-]+" required autocomplete="off" value="${esc(user?.username || '')}" ${user ? 'readonly' : ''}></div>
+      <div class="field"><label for="employee-name">Имя</label><input id="employee-name" name="displayName" type="text" maxlength="128" required value="${esc(user?.displayName || '')}"></div>
+      <div class="field-row">
+        <div class="field"><label for="employee-role">Роль</label><select id="employee-role" name="role"><option value="teacher" ${user?.role === 'admin' ? '' : 'selected'}>Преподаватель</option><option value="admin" ${user?.role === 'admin' ? 'selected' : ''}>Администратор</option></select></div>
+        <div class="field"><label for="employee-secret">Пароль${user ? '' : ' *'}</label><input id="employee-secret" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" ${user ? '' : 'required'}></div>
+      </div>
+      <div class="field"><label for="employee-rooms">Аудитории преподавателя</label><select id="employee-rooms" multiple size="5">${rooms || '<option disabled>Нет аудиторий</option>'}</select></div>
+      <p class="panel-footnote">Для администратора список аудиторий не применяется. Пароль не показывается после сохранения.</p>
+      ${modalActions(user ? 'Сохранить' : 'Создать')}
+    </form>`);
+    attachModalForm(async form => {
+      const secret = String(new FormData(form).get('password') || '');
+      const body = {
+        displayName: el('employee-name').value.trim(),
+        role: el('employee-role').value,
+        classroomIds: Array.from(el('employee-rooms').selectedOptions).map(option => option.value),
+      };
+      if (secret) body.password = secret;
+      if (user) {
+        await api('users/' + encodeURIComponent(user.id), { method: 'PATCH', body });
+        return 'Профиль сотрудника сохранён';
+      }
+      body.username = el('employee-username').value.trim();
+      await api('users', { method: 'POST', body });
+      return 'Профиль преподавателя создан';
+    });
+  }
+
   function showRegistrationKeyModal() {
     if (!ctx.data.classrooms.length) { toast('Сначала создайте аудиторию', true); return; }
     const options = ctx.data.classrooms.map(room => `<option value="${esc(room.id)}">${esc(room.number)} · ${esc(room.name)}</option>`).join('');
@@ -691,6 +850,23 @@
     if (action === 'pc-filter') { ctx.pcFilter = data.filter || 'all'; render(); return; }
     if (action === 'refresh') { if (button) button.disabled = true; await loadAll(); if (button) button.disabled = false; return; }
     if (action === 'new-classroom') { showClassroomModal(); return; }
+    if (action === 'room-layout') { showRoomLayout(data.id); return; }
+    if (action === 'new-employee') { showEmployeeModal(); return; }
+    if (action === 'edit-employee') { showEmployeeModal(data.id); return; }
+    if (action === 'disable-employee') {
+      const user = ctx.data.users.find(item => item.id === data.id);
+      if (!user || !confirm(`Отключить профиль «${user.displayName || user.username}»?`)) return;
+      await api('users/' + encodeURIComponent(user.id), { method: 'PATCH', body: { status: 'disabled' } });
+      toast('Профиль отключён');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'enable-employee') {
+      await api('users/' + encodeURIComponent(data.id), { method: 'PATCH', body: { status: 'active' } });
+      toast('Профиль включён');
+      await loadAll(true);
+      return;
+    }
     if (action === 'new-student') { showStudentModal(); return; }
     if (action === 'new-command') { showCommandModal(); return; }
     if (action === 'new-policy') { showPolicyModal(); return; }
