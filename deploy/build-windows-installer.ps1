@@ -25,4 +25,4 @@ $run = Get-Content -LiteralPath (Join-Path $root "packaging/windows/run.cmd") -R
 [IO.File]::WriteAllText((Join-Path $payload "run.cmd"), ($run -replace "(?<!`r)`n", "`r`n"), [Text.UTF8Encoding]::new($false))
 & $iscc (Join-Path $root "packaging/windows/ClassroomServer.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC завершился с ошибкой" }
-Write-Host "Installer: $(Join-Path $root 'dist/ClassroomServerSetup-1.2.1.exe')"
+Write-Host "Installer: $(Join-Path $root 'dist/ClassroomServerSetup-1.3.0.exe')"

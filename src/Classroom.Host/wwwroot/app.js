@@ -272,6 +272,9 @@
       } else if (ctx.user.role === 'admin' && activeLease) {
         leaseAction = `<button class="btn btn-danger btn-sm" type="button" data-action="force-release" data-id="${esc(room.id)}">Снять аренду</button>`;
       }
+      const adminActions = ctx.user.role === 'admin'
+        ? `<button class="btn btn-secondary btn-sm" type="button" data-action="delete-classroom" data-id="${esc(room.id)}">Удалить</button><button class="btn btn-danger btn-sm" type="button" data-action="purge-classroom" data-id="${esc(room.id)}">Удалить навсегда</button>`
+        : '';
       return `<article class="room-card">
         <div class="room-head"><span class="room-no">${esc(room.number)}</span>${activeLease ? '<span class="state state--ok">аренда</span>' : '<span class="state state--muted">свободна</span>'}</div>
         <h3 class="room-name">${esc(room.name)}</h3>
@@ -282,7 +285,7 @@
           <div><dt>обновлена</dt><dd>${esc(fmtDate(room.updatedAt))}</dd></div>
         </dl>
         ${activeLease ? `<div class="room-lease"><span><strong>${mine ? 'Вы' : esc(ctx.user.role === 'admin' ? userName(lease.holderId) : 'Преподаватель')}</strong> · сеанс управления</span><span class="nowrap">до ${esc(fmtTime(lease.expiresAt))}</span></div>` : ''}
-        <div class="form-actions" style="margin-top:14px"><button class="btn btn-secondary btn-sm" type="button" data-action="room-layout" data-id="${esc(room.id)}">Схема</button>${leaseAction}</div>
+        <div class="form-actions" style="margin-top:14px"><button class="btn btn-secondary btn-sm" type="button" data-action="room-layout" data-id="${esc(room.id)}">Схема</button>${leaseAction}${adminActions}</div>
       </article>`;
     }).join('');
     const actions = [
@@ -550,8 +553,9 @@
     const rows = users.map(user => {
       const rooms = (user.classroomIds || []).map(roomName).join(', ') || '—';
       const active = user.status === 'active' && !user.deletedAt;
+      const purge = user.id === ctx.user.id ? '' : `<button class="btn btn-danger btn-sm" type="button" data-action="purge-employee" data-id="${esc(user.id)}">Удалить навсегда</button>`;
       const action = `<div class="row-actions"><button class="btn btn-secondary btn-sm" type="button" data-action="edit-employee" data-id="${esc(user.id)}">Изменить</button>
-        <button class="btn ${active ? 'btn-danger' : 'btn-secondary'} btn-sm" type="button" data-action="${active ? 'disable-employee' : 'enable-employee'}" data-id="${esc(user.id)}">${active ? 'Отключить' : 'Включить'}</button></div>`;
+        <button class="btn ${active ? 'btn-danger' : 'btn-secondary'} btn-sm" type="button" data-action="${active ? 'disable-employee' : 'enable-employee'}" data-id="${esc(user.id)}">${active ? 'Отключить' : 'Включить'}</button>${purge}</div>`;
       return `<tr>
         <td data-label="Сотрудник"><span class="name">${esc(user.displayName || user.username)}</span><span class="sub mono">${esc(user.username)}</span></td>
         <td data-label="Роль">${user.role === 'admin' ? 'Администратор' : 'Преподаватель'}</td>
@@ -851,6 +855,22 @@
     if (action === 'refresh') { if (button) button.disabled = true; await loadAll(); if (button) button.disabled = false; return; }
     if (action === 'new-classroom') { showClassroomModal(); return; }
     if (action === 'room-layout') { showRoomLayout(data.id); return; }
+    if (action === 'delete-classroom') {
+      const room = ctx.data.classrooms.find(item => item.id === data.id);
+      if (!room || !confirm(`Удалить аудиторию «${room.name}»? Она будет скрыта и может быть восстановлена.`)) return;
+      await api('classrooms/' + encodeURIComponent(room.id), { method: 'DELETE' });
+      toast('Аудитория удалена');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'purge-classroom') {
+      const room = ctx.data.classrooms.find(item => item.id === data.id);
+      if (!room || !confirm(`Удалить аудиторию «${room.name}» навсегда из базы данных? Схема, ключи и все ПК этой аудитории, их команды и телеметрия будут удалены; восстановить нельзя.`)) return;
+      await api('classrooms/' + encodeURIComponent(room.id) + '/permanent', { method: 'DELETE' });
+      toast('Аудитория удалена навсегда');
+      await loadAll(true);
+      return;
+    }
     if (action === 'new-employee') { showEmployeeModal(); return; }
     if (action === 'edit-employee') { showEmployeeModal(data.id); return; }
     if (action === 'disable-employee') {
@@ -864,6 +884,15 @@
     if (action === 'enable-employee') {
       await api('users/' + encodeURIComponent(data.id), { method: 'PATCH', body: { status: 'active' } });
       toast('Профиль включён');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'purge-employee') {
+      const user = ctx.data.users.find(item => item.id === data.id);
+      if (!user || user.id === ctx.user.id) return;
+      if (!confirm(`Удалить сотрудника «${user.displayName || user.username}» навсегда из базы данных? Связанные сессии, ключи, команды и доставки будут удалены; восстановить нельзя.`)) return;
+      await api('users/' + encodeURIComponent(user.id) + '/permanent', { method: 'DELETE' });
+      toast('Сотрудник удалён навсегда');
       await loadAll(true);
       return;
     }

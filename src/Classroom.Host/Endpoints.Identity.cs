@@ -49,6 +49,12 @@ internal static partial class Endpoints
                 await core.DeleteUserAsync(h.Auth(core), id);
                 return new { ok = true };
             }));
+        app.MapDelete("/api/v1/users/{id}/permanent", async (string id, HttpContext h, ServerCore core) =>
+            await ApiHelpers.HandleAsync(h, async () =>
+            {
+                await core.PurgeUserAsync(h.Auth(core), id);
+                return new { ok = true };
+            }));
         app.MapPost("/api/v1/users/{id}/restore", (string id, HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.RestoreUser(h.Auth(core), id)));
 
@@ -75,6 +81,12 @@ internal static partial class Endpoints
             await ApiHelpers.HandleAsync(h, async () =>
             {
                 await core.DeleteClassroomAsync(h.Auth(core), id);
+                return new { ok = true };
+            }));
+        app.MapDelete("/api/v1/classrooms/{id}/permanent", async (string id, HttpContext h, ServerCore core) =>
+            await ApiHelpers.HandleAsync(h, async () =>
+            {
+                await core.PurgeClassroomAsync(h.Auth(core), id);
                 return new { ok = true };
             }));
         app.MapPost("/api/v1/classrooms/{id}/restore", (string id, HttpContext h, ServerCore core) =>

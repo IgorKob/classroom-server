@@ -96,6 +96,23 @@ public sealed partial class ServerCore
         await PublishEventAsync("classroom.deleted", new { classroomId = id }, id);
     }
 
+    public async Task PurgeClassroomAsync(AuthContext? auth, string id)
+    {
+        var ctx = RequireAdmin(auth);
+        var room = _store.GetClassroom(id);
+        if (room is null) throw new ProtocolException("NOT_FOUND", "Аудитория не найдена");
+        var now = Now();
+        foreach (var lease in _store.ListLeases().Where(l => l.ClassroomId == id).ToList())
+        {
+            var released = _store.ReleaseLease(id, now);
+            if (released is not null)
+                _store.RecordLeaseHistory(id, released.HolderId, "classroom_purged", now, ctx.Actor.Id, "{}");
+        }
+        _store.PurgeClassroom(id);
+        _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "classroom.purge", "classroom", id, id);
+        await PublishEventAsync("classroom.deleted", new { classroomId = id, permanent = true }, id);
+    }
+
     public object RestoreClassroom(AuthContext? auth, string id)
     {
         var ctx = RequireAdmin(auth);

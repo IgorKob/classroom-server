@@ -174,6 +174,7 @@ public sealed partial class ServerCore
         var ctx = RequireAdmin(auth);
         var user = _store.GetUserById(id);
         if (user is null || user.DeletedAt is not null) throw new ProtocolException("NOT_FOUND", "Пользователь не найден");
+        if (id == ctx.Actor.Id) throw new ProtocolException("CONFLICT", "Нельзя удалить собственную учётную запись");
         if (user.Role == "admin" && user.Status == "active" &&
             _store.ListUsers().Count(u => u.Role == "admin" && u.Status == "active") <= 1)
             throw new ProtocolException("CONFLICT", "Нельзя удалить последнего активного администратора");
@@ -182,6 +183,25 @@ public sealed partial class ServerCore
         _store.RevokeUserSessions(id, now);
         await CloseUserConnectionsAsync(id, "Учётная запись удалена");
         _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "user.delete", "user", id);
+    }
+
+    public async Task PurgeUserAsync(AuthContext? auth, string id)
+    {
+        var ctx = RequireAdmin(auth);
+        var user = _store.GetUserById(id);
+        if (user is null) throw new ProtocolException("NOT_FOUND", "Пользователь не найден");
+        if (id == ctx.Actor.Id) throw new ProtocolException("CONFLICT", "Нельзя удалить собственную учётную запись");
+        if (user.Role == "admin" && user.DeletedAt is null && user.Status == "active" &&
+            _store.ListUsers().Count(u => u.Role == "admin" && u.Status == "active" &&
+                                         !string.Equals(u.Id, id, StringComparison.Ordinal)) == 0)
+            throw new ProtocolException("CONFLICT", "Нельзя удалить последнего активного администратора");
+        if (_store.CountUserPolicyReferences(id) > 0)
+            throw new ProtocolException("CONFLICT",
+                "У сотрудника есть созданные политики. Сначала удалите или переназначьте их.");
+        var now = Now();
+        _store.PurgeUser(id, ctx.Actor.Id, now);
+        await CloseUserConnectionsAsync(id, "Учётная запись удалена навсегда");
+        _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "user.purge", "user", id);
     }
 
     public object RestoreUser(AuthContext? auth, string id)

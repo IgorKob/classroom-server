@@ -86,6 +86,7 @@
 | `POST /api/v1/users` | admin | создать пользователя |
 | `PATCH /api/v1/users/{id}` | admin | изменить пользователя |
 | `DELETE /api/v1/users/{id}` | admin | мягкое удаление (`status=disabled`, `deletedAt`) |
+| `DELETE /api/v1/users/{id}/permanent` | admin | полное удаление из БД: сессии, назначения аудиторий, ключи регистрации, команды и доставки сотрудника; нельзя удалить себя, последнего администратора и автора политик |
 | `POST /api/v1/users/{id}/restore` | admin | восстановить удалённого; логин должен быть свободен |
 
 Создание: `username` (3–64 символа: `A-Z a-z 0-9 _ . -`), `password` (8–256), `displayName` (по умолчанию `username`), `role` (`admin` или `teacher`, по умолчанию `teacher`), `classroomIds` (массив; учитывается только для teacher). `PATCH` принимает те же поля, кроме обязательности; `classroomIds` заменяет набор аудиторий. Логин уникален без учёта регистра среди неудалённых. Нельзя отключить, понизить или удалить последнего активного администратора (`409 CONFLICT`). `POST /users/{id}/restore` снимает `deletedAt`, ставит `status=active` и возвращает пользователя; если логин занят — `409 CONFLICT`.
@@ -101,6 +102,7 @@
 | `GET /api/v1/classrooms/{id}` | user | одна аудитория с проверкой доступа |
 | `PATCH /api/v1/classrooms/{id}` | admin | изменить |
 | `DELETE /api/v1/classrooms/{id}` | admin | мягкое удаление; аренды освобождаются |
+| `DELETE /api/v1/classrooms/{id}/permanent` | admin | полное удаление из БД: аудитория, схема, ревизии, ключи, аренда, назначения и все ПК аудитории с их командами, доставками, телеметрией и сессиями |
 | `POST /api/v1/classrooms/{id}/restore` | admin | снять мягкое удаление; только для удалённой аудитории |
 | `GET /api/v1/classrooms/{id}/lease` | user | аренда или `{"active":false}` |
 | `POST /api/v1/classrooms/{id}/lease` | teacher | взять/перевзять аренду: `{ttlSeconds?}` |

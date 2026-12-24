@@ -305,4 +305,33 @@ public sealed class LeaseTests
         Assert.Single(Json(env.Core.ListClassrooms(env.Admin)).EnumerateArray());
         Assert.Equal(f.RoomB, Json(env.Core.ListClassrooms(env.Admin)).EnumerateArray().Single().Text("id"));
     }
+
+    [Fact]
+    public async Task PurgeClassroom_RemovesRoomKeysWorkstationsAndUserLinks_OnlyAdmin()
+    {
+        var withPcs = await new ClassroomFixture().WithWorkstationsAsync();
+        using var env = withPcs.Env;
+        env.ThrowsCode(() => env.Core.PurgeClassroomAsync(withPcs.TeacherAAuth, withPcs.RoomA)
+            .GetAwaiter().GetResult(), "FORBIDDEN");
+        Assert.Equal(2, env.Scalar($"SELECT COUNT(*) FROM workstations WHERE classroom_id='{withPcs.RoomA}'"));
+
+        await env.Core.PurgeClassroomAsync(env.Admin, withPcs.RoomA);
+
+        Assert.Null(env.Store.GetClassroom(withPcs.RoomA));
+        Assert.Equal(0, env.Scalar($"SELECT COUNT(*) FROM workstations WHERE classroom_id='{withPcs.RoomA}'"));
+        Assert.Contains(Json(env.Core.ListClassrooms(env.Admin)).EnumerateArray(), c => c.Text("id") == withPcs.RoomB);
+
+        using var fresh = new CoreEnv();
+        var room = fresh.CreateClassroom("Purge room", "P-1");
+        var teacher = fresh.CreateUser("purge_room_teacher", "teacher", room);
+        fresh.CreateRegistrationKey(room);
+
+        await fresh.Core.PurgeClassroomAsync(fresh.Admin, room);
+
+        Assert.Null(fresh.Store.GetClassroom(room));
+        Assert.DoesNotContain(room, fresh.Store.GetUserClassroomIds(teacher));
+        Assert.Equal(0, fresh.Scalar($"SELECT COUNT(*) FROM registration_keys WHERE classroom_id='{room}'"));
+        Assert.Equal(0, fresh.Scalar($"SELECT COUNT(*) FROM classroom_revisions WHERE classroom_id='{room}'"));
+        Assert.Contains(fresh.Store.ListAudit(500), a => a.Action == "classroom.purge" && a.TargetId == room);
+    }
 }

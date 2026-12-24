@@ -11,6 +11,31 @@ public sealed class IdentityTests
     private static JsonElement GetUser(CoreEnv env, string id) =>
         Json(env.Core.ListUsers(env.Admin)).EnumerateArray().Single(u => u.Text("id") == id);
 
+    [Fact]
+    public async Task PurgeUser_RemovesAccountAndDependencies_ButOnlyAdminCanDoIt()
+    {
+        using var env = new CoreEnv();
+        var roomId = env.CreateClassroom();
+        var id = env.CreateUser("purge_teacher", "teacher", roomId);
+        env.LoginAuth("purge_teacher", CoreEnv.UserLogin);
+        env.Scalar(
+            $"INSERT INTO command_batches(id,initiator_id,kind,idempotency_key,mode,created_at,expires_at,status,target_json) " +
+            $"VALUES('batch-purge','{id}','test','key-purge','immediate',1,2,'completed','{{}}')");
+
+        await env.Core.PurgeUserAsync(env.Admin, id);
+
+        Assert.Null(env.Store.GetUserById(id));
+        Assert.Equal(0, env.Scalar($"SELECT COUNT(*) FROM sessions WHERE subject_type='user' AND subject_id='{id}'"));
+        Assert.Equal(0, env.Scalar($"SELECT COUNT(*) FROM command_batches WHERE initiator_id='{id}'"));
+        Assert.Equal(0, env.Scalar($"SELECT COUNT(*) FROM user_classrooms WHERE user_id='{id}'"));
+        Assert.Contains(env.Store.ListAudit(500), a => a.Action == "user.purge" && a.TargetId == id);
+
+        env.ThrowsCode(() => env.Core.PurgeUserAsync(env.Admin, env.Admin.Actor.Id).GetAwaiter().GetResult(), "CONFLICT");
+        env.CreateUser("purge_teacher_two");
+        var teacherAuth = env.LoginAuth("purge_teacher_two", CoreEnv.UserLogin);
+        env.ThrowsCode(() => env.Core.PurgeUserAsync(teacherAuth, env.Admin.Actor.Id).GetAwaiter().GetResult(), "FORBIDDEN");
+    }
+
     private static JsonElement LoginRaw(CoreEnv env, string username, string login) =>
         Json(env.Core.Login(username, login, "127.0.0.1", "classroom-tests"));
 
