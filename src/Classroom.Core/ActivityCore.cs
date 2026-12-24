@@ -38,13 +38,16 @@ public sealed partial class ServerCore
 
     public IReadOnlyList<object> ListAudit(AuthContext? auth, int limit = 200, long? beforeId = null,
         string? action = null, string? actorId = null, string? result = null, string? targetType = null,
-        string? search = null, long? from = null, long? to = null)
+        string? search = null, long? from = null, long? to = null, string? actionPrefix = null)
     {
         var ctx = RequireUser(auth);
         action = AuditFilter(action, 96, "action");
         result = AuditFilter(result, 32, "result");
         targetType = AuditFilter(targetType, 64, "targetType");
         search = AuditFilter(search, 200, "search");
+        var prefixes = string.IsNullOrWhiteSpace(actionPrefix)
+            ? null
+            : NormalizeActionPrefixes(actionPrefix);
         var isAdmin = ctx.Actor.IsAdmin;
         actorId = isAdmin ? AuditFilter(actorId, 128, "actorId") : ctx.Actor.Id;
         if (from is not null && to is not null && from > to)
@@ -53,7 +56,7 @@ public sealed partial class ServerCore
             throw new ProtocolException("VALIDATION_ERROR", "Границы периода не могут быть отрицательными");
         var actorType = isAdmin ? null : "user";
         return _store.ListAudit(Math.Clamp(limit, 1, 1000), beforeId, action, actorId, result, targetType,
-                search, from, to, actorType).Select(a => (object)new
+                search, from, to, actorType, prefixes).Select(a => (object)new
         {
             id = a.Id, at = a.At, actorType = a.ActorType, actorId = a.ActorId, actorRole = a.ActorRole,
             action = a.Action, targetType = a.TargetType, targetId = a.TargetId, classroomId = a.ClassroomId,
@@ -70,6 +73,21 @@ public sealed partial class ServerCore
         if (trimmed.Length > maxLength)
             throw new ProtocolException("VALIDATION_ERROR", $"Фильтр '{name}' слишком длинный");
         return trimmed;
+    }
+
+    private static string NormalizeActionPrefixes(string value)
+    {
+        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0) throw new ProtocolException("VALIDATION_ERROR", "Пустой фильтр actionPrefix");
+        if (parts.Length > 12) throw new ProtocolException("VALIDATION_ERROR", "Слишком много префиксов actionPrefix");
+        foreach (var part in parts)
+        {
+            if (part.Length > 96)
+                throw new ProtocolException("VALIDATION_ERROR", "Префикс действия слишком длинный");
+            if (part.Any(char.IsControl) || part.Contains('%') || part.Contains('\\'))
+                throw new ProtocolException("VALIDATION_ERROR", "Некорректный префикс действия");
+        }
+        return string.Join(",", parts.Distinct(StringComparer.Ordinal));
     }
 
     public object CreateBackup(AuthContext? auth)

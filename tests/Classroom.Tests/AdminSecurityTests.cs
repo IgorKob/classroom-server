@@ -109,6 +109,16 @@ public sealed class AdminSecurityTests
         Assert.Contains(settings, a => a.Text("targetId") == "command.default_ttl_seconds");
         Assert.All(settings, a => Assert.Equal("setting", a.Text("targetType")));
 
+        // category filters: exact action list is combined with OR; teacher scope still applies
+        var prefixed = Json(env.Core.ListAudit(env.Admin, 1000, actionPrefix: "user.,registration_key."))
+            .EnumerateArray().ToList();
+        Assert.NotEmpty(prefixed);
+        Assert.All(prefixed, a => Assert.True(a.Text("action")!.StartsWith("user.", StringComparison.Ordinal) ||
+                                              a.Text("action")!.StartsWith("registration_key.", StringComparison.Ordinal)));
+        Assert.Contains(prefixed, a => a.Text("action") == "user.create");
+        Assert.Contains(prefixed, a => a.Text("action") == "registration_key.create");
+        Assert.DoesNotContain(prefixed, a => a.Text("action") == "settings.update");
+
         // search covers action/target/details/error and escapes LIKE wildcards
         var byAction = Json(env.Core.ListAudit(env.Admin, 1000, search: "settings.update")).EnumerateArray().ToList();
         Assert.NotEmpty(byAction);
@@ -154,6 +164,10 @@ public sealed class AdminSecurityTests
         Assert.Empty(Json(env.Core.ListAudit(teacher, 1000, result: "failure")).EnumerateArray());
         Assert.Empty(Json(env.Core.ListAudit(teacher, 1000, search: "ghost")).EnumerateArray());
         Assert.Empty(Json(env.Core.ListAudit(teacher, 1000, search: env.Admin.Actor.Id)).EnumerateArray());
+        var ownLogin = Json(env.Core.ListAudit(teacher, 1000, actionPrefix: "auth.")).EnumerateArray().ToList();
+        Assert.NotEmpty(ownLogin);
+        Assert.All(ownLogin, a => Assert.Equal(teacher.Actor.Id, a.Text("actorId")));
+        Assert.Empty(Json(env.Core.ListAudit(teacher, 1000, actionPrefix: "settings.,user.")).EnumerateArray());
         var ownPage = Json(env.Core.ListAudit(teacher, 1)).EnumerateArray().ToList();
         Assert.Single(ownPage);
         var ownNext = Json(env.Core.ListAudit(teacher, 1, beforeId: ownPage[0].Long("id"),
@@ -164,6 +178,9 @@ public sealed class AdminSecurityTests
         // workstation and anonymous callers are refused
         env.ThrowsCode(() => env.Core.ListAudit(f.WsA1.Auth), "AUTH_INVALID");
         env.ThrowsCode(() => env.Core.ListAudit(null), "AUTH_INVALID");
+        env.ThrowsCode(() => env.Core.ListAudit(env.Admin, 1000, actionPrefix: "%"), "VALIDATION_ERROR");
+        env.ThrowsCode(() => env.Core.ListAudit(env.Admin, 1000,
+            actionPrefix: string.Join(",", Enumerable.Repeat("user.", 13))), "VALIDATION_ERROR");
     }
 
     [Fact]

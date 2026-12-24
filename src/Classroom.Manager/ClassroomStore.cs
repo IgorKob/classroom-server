@@ -336,7 +336,7 @@ public sealed partial class ClassroomStore
 
     public IReadOnlyList<AuditRecord> ListAudit(int limit = 200, long? beforeId = null, string? action = null,
         string? actorId = null, string? result = null, string? targetType = null, string? search = null,
-        long? from = null, long? to = null, string? actorType = null)
+        long? from = null, long? to = null, string? actorType = null, string? actionPrefix = null)
     {
         using var c = Open();
         using var cmd = c.CreateCommand();
@@ -347,6 +347,18 @@ public sealed partial class ClassroomStore
         {
             where.Add("action = @action");
             cmd.Parameters.AddWithValue("@action", action);
+        }
+        if (!string.IsNullOrWhiteSpace(actionPrefix))
+        {
+            var prefixes = actionPrefix.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var clauses = new List<string>();
+            for (var index = 0; index < prefixes.Length; index++)
+            {
+                var parameter = "@actionPrefix" + index;
+                clauses.Add($"action LIKE {parameter} ESCAPE '\\'");
+                cmd.Parameters.AddWithValue(parameter, EscapeLike(prefixes[index]) + "%");
+            }
+            if (clauses.Count > 0) where.Add("(" + string.Join(" OR ", clauses) + ")");
         }
         if (actorId is not null)
         {

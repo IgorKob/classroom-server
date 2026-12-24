@@ -12,7 +12,7 @@ internal static partial class Endpoints
         app.MapGet("/api/v1/audit", (HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.ListAudit(h.Auth(core), h.QueryInt("limit") ?? 200, h.QueryLong("beforeId"),
                 h.Query("action"), h.Query("actorId"), h.Query("result"), h.Query("targetType"), h.Query("search"),
-                h.QueryLong("from"), h.QueryLong("to"))));
+                h.QueryLong("from"), h.QueryLong("to"), h.Query("actionPrefix"))));
         app.MapGet("/api/v1/settings", (HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.GetSettings(h.Auth(core))));
         app.MapPatch("/api/v1/settings/{key}", async (string key, HttpContext h, ServerCore core) =>
