@@ -286,6 +286,8 @@ public sealed class LeaseTests
         await env.Core.DeleteClassroomAsync(env.Admin, f.RoomA);
 
         Assert.NotNull(env.Store.GetClassroom(f.RoomA)!.DeletedAt);
+        Assert.DoesNotContain(f.RoomA, env.Store.GetUserClassroomIds(f.TeacherA));
+        Assert.Contains(f.RoomB, env.Store.GetUserClassroomIds(f.TeacherB));
         Assert.Null(env.Store.GetLease(f.RoomA));
         Assert.Contains("classroom_deleted", env.Column($"SELECT action FROM lease_history WHERE classroom_id='{f.RoomA}'"));
         var evt = env.Store.ListEvents(0, 500, "classroom.deleted").Single();

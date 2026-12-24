@@ -125,6 +125,15 @@ public sealed partial class ClassroomStore
         return list;
     }
 
+    public void RemoveClassroomAssignments(string classroomId)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "DELETE FROM user_classrooms WHERE classroom_id=@c";
+        cmd.Parameters.AddWithValue("@c", classroomId);
+        cmd.ExecuteNonQuery();
+    }
+
     private static SessionRecord ReadSession(SqliteDataReader r) => new(
         r.GetString(0), r.GetString(1), r.GetString(2), NStr(r, 3), r.GetInt64(4), r.GetInt64(5),
         NLong(r, 6), r.GetInt64(7), NStr(r, 8), NStr(r, 9));

@@ -85,6 +85,7 @@ public sealed partial class ServerCore
         if (room is null || room.DeletedAt is not null) throw new ProtocolException("NOT_FOUND", "Аудитория не найдена");
         var now = Now();
         _store.UpdateClassroom(room with { DeletedAt = now, UpdatedAt = now });
+        _store.RemoveClassroomAssignments(id);
         foreach (var lease in _store.ListLeases().Where(l => l.ClassroomId == id))
         {
             var released = _store.ReleaseLease(id, now);

@@ -1,1 +1,1 @@
-2db24c12d775a9750137fc4a65192d4ae60479e048566c512c0a87523daae0d6  ClassroomServerSetup-1.2.0.exe
+c4ab3b8189075855011bfbd95cefb3da62c8970b0084fd21270f9f6d44b42d8f  ClassroomServerSetup-1.2.1.exe
