@@ -107,4 +107,54 @@ public sealed class LanWorkstationTests
         Assert.Contains(env.Store.ListAudit(500), item =>
             item.Action == "workstation.lan.move" && item.TargetId == pc.Id && item.ClassroomId == roomB);
     }
+
+    [Fact]
+    public async Task Sweep_ReplacesManualLanPlaceholderWithOnlineAgent_AndKeepsLayoutAndGroups()
+    {
+        using var env = new CoreEnv();
+        var room = env.CreateClassroom("A", "101");
+        var manual = Json(await env.Core.RegisterLanWorkstationAsync(env.Admin, Json(new
+        {
+            classroomId = room, ipAddress = "192.168.50.74", hostname = "SELF-PC",
+        })));
+        var manualId = manual.Text("id")!;
+        var current = env.Store.GetClassroom(room)!;
+        env.Core.SaveClassroomLayout(env.Admin, room, Json(new
+        {
+            expectedVersion = current.Version,
+            layout = new
+            {
+                schemaVersion = 3,
+                objects = new object[]
+                {
+                    new { id = "pc-" + manualId, type = "workstation", workstationId = manualId,
+                        x = 100.0, y = 120.0, rotation = 0 },
+                },
+                groups = new object[]
+                {
+                    new { id = "group-1", name = "Group 1", color = "#112233",
+                        workstationIds = new[] { manualId } },
+                },
+            },
+        }));
+        var agent = await env.ActiveWorkstationAsync(room, "SELF-PC");
+
+        await env.Core.SweepAsync();
+
+        var placeholder = env.Store.GetWorkstationById(manualId)!;
+        Assert.NotNull(placeholder.DeletedAt);
+        Assert.Equal("revoked", placeholder.RegistrationStatus);
+        Assert.Equal(room, env.Store.GetWorkstationById(agent.Id)!.ClassroomId);
+        Assert.DoesNotContain(env.Store.ListWorkstations(), item => item.Id == manualId);
+        var layout = Json(env.Core.GetClassroom(env.Admin, room)).GetProperty("layout");
+        var objects = layout.GetProperty("objects").EnumerateArray().ToList();
+        var placed = Assert.Single(objects, item => item.Text("type") == "workstation");
+        Assert.Equal(agent.Id, placed.Text("workstationId"));
+        var group = Assert.Single(layout.GetProperty("groups").EnumerateArray());
+        Assert.Equal(agent.Id, Assert.Single(group.GetProperty("workstationIds").EnumerateArray()).GetString());
+        Assert.Contains(env.Store.ListAudit(500), item =>
+            item.Action == "workstation.lan.merge" && item.TargetId == manualId);
+        Assert.Contains(env.Store.ListAudit(500), item =>
+            item.Action == "classroom.layout.reconcile" && item.TargetId == room);
+    }
 }

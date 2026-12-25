@@ -363,6 +363,11 @@ public sealed partial class ServerCore
         await ExpireLeasesAsync(now, ct);
         await ExpireDeliveriesAsync(now, ct);
         await ExpireStaffTransfersAsync(now, ct);
+        if (now - _lastLanReconcile >= 5000)
+        {
+            _lastLanReconcile = now;
+            await ReconcileLanPlaceholdersAsync(now, ct);
+        }
         if (now - _lastPolicySweep >= 1000)
         {
             _lastPolicySweep = now;
