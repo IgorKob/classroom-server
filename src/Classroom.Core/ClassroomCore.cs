@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Net;
 using Classroom.Contracts;
 using Classroom.Manager;
 
@@ -329,6 +330,71 @@ public sealed partial class ServerCore
         await PublishEventAsync("workstation.approved", new { workstationId = id, classroomId },
             classroomId, id, "info", ct);
         return ViewWorkstation(updated, Online(id));
+    }
+
+    public async Task<object> RegisterLanWorkstationAsync(AuthContext? auth, JsonElement body, CancellationToken ct = default)
+    {
+        var ctx = RequireUser(auth);
+        var classroomId = body.RequiredText("classroomId").Trim();
+        var room = _store.GetClassroom(classroomId);
+        if (room is null || room.DeletedAt is not null)
+            throw new ProtocolException("NOT_FOUND", "Аудитория не найдена");
+        EnsureClassroomAccess(ctx.Actor, classroomId);
+        var rawIp = body.Text("ipAddress")?.Trim();
+        if (string.IsNullOrWhiteSpace(rawIp) || !IPAddress.TryParse(rawIp, out var parsedIp) ||
+            parsedIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            throw new ProtocolException("VALIDATION_ERROR", "Некорректный IP-адрес ПК");
+        var ip = parsedIp.ToString();
+        var name = body.Text("hostname")?.Trim();
+        if (string.IsNullOrWhiteSpace(name)) name = "ПК " + ip;
+        if (name.Length > 128) name = name[..128];
+        var now = Now();
+        var requestedId = body.Text("workstationId")?.Trim();
+        WorkstationRecord? existing = null;
+        if (!string.IsNullOrWhiteSpace(requestedId)) existing = _store.GetWorkstationById(requestedId);
+        if (existing is { DeletedAt: not null }) existing = null;
+        existing ??= _store.ListWorkstations().FirstOrDefault(w => w.DeletedAt is null &&
+            string.Equals(w.IpAddress, ip, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            if (existing.AdminStatus != "active")
+                throw new ProtocolException("CONFLICT", "ПК отключён");
+            if (existing.RegistrationStatus == "pending")
+            {
+                if (existing.ClassroomId is not null)
+                    throw new ProtocolException("CONFLICT", "ПК уже привязан к аудитории");
+                return await ClaimWorkstationAsync(auth, existing.Id, body, ct);
+            }
+            if (existing.RegistrationStatus == "active")
+            {
+                if (existing.ClassroomId == classroomId)
+                    return ViewWorkstation(existing, Online(existing.Id));
+                var allowed = AllowedClassroomIds(ctx.Actor);
+                if (!ctx.Actor.IsAdmin && (existing.ClassroomId is null || !allowed.Contains(existing.ClassroomId)))
+                    throw new ProtocolException("FORBIDDEN", "ПК уже привязан к другой аудитории");
+                var moved = existing with { ClassroomId = classroomId, UpdatedAt = now };
+                _store.UpdateWorkstation(moved);
+                _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "workstation.lan.move", "workstation",
+                    existing.Id, classroomId,
+                    detailsJson: JsonSerializer.Serialize(new { fromClassroomId = existing.ClassroomId, ipAddress = ip }));
+                await PublishEventAsync("workstation.approved", new { workstationId = existing.Id, classroomId },
+                    classroomId, existing.Id, "info", ct);
+                await SendToWorkstationAsync(existing.Id, Envelope.Create("workstation.status",
+                    new { workstationId = existing.Id, classroomId, registrationStatus = "active", adminStatus = "active" }), ct);
+                return ViewWorkstation(_store.GetWorkstationById(existing.Id) ?? moved, Online(existing.Id));
+            }
+            throw new ProtocolException("CONFLICT", "ПК недоступен для переноса");
+        }
+
+        var id = NewId();
+        var workstation = new WorkstationRecord(id, name, name, classroomId, "active", "active", null,
+            "lan", null, null, ip, now, null, "offline", now, now, null, 1);
+        _store.InsertWorkstation(workstation);
+        _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "workstation.lan.register", "workstation", id,
+            classroomId, detailsJson: JsonSerializer.Serialize(new { ipAddress = ip }));
+        await PublishEventAsync("workstation.approved", new { workstationId = id, classroomId }, classroomId, id,
+            "info", ct);
+        return ViewWorkstation(_store.GetWorkstationById(id) ?? workstation, false);
     }
 
     public object GetWorkstation(AuthContext? auth, string id)

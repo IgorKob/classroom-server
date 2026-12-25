@@ -125,6 +125,7 @@
 | `GET /api/v1/workstations/unassigned` | admin или teacher | только `pending` ПК с `classroomId=null`, без credential |
 | `GET /api/v1/workstations/{id}` | user или сам ПК | `{workstation, modules, lease}` |
 | `POST /api/v1/workstations/{id}/claim` | admin или teacher | `{classroomId}`; принять pending ПК в активную аудиторию |
+| `POST /api/v1/workstations/register-lan` | admin или teacher | `{classroomId, ipAddress, hostname?, macAddress?, workstationId?}`; сохранить LAN-ПК в аудитории или перенести существующий |
 | `POST /api/v1/workstations/{id}/approve` | admin | pending → active; `{classroomId?}` |
 | `PATCH /api/v1/workstations/{id}` | admin | `registrationStatus`, `adminStatus`, `classroomId`, `displayName` |
 | `DELETE /api/v1/workstations/{id}` | admin | мягкое удаление и отзыв |
@@ -143,6 +144,8 @@
 - `DELETE` выставляет `deletedAt` и `registrationStatus=revoked`, закрывает соединение. `POST /restore` снимает `deletedAt`, ставит `registrationStatus=pending` (ПК нужно одобрить заново), сохраняет `adminStatus` и `classroomId`, публикует `workstation.restored` и возвращает объект ПК. Credential при этом не меняется.
 
 `POST /api/v1/workstations/{id}/claim`: преподаватель может принять ПК только в аудиторию из своих `classroomIds` (иначе `403`), администратор — в любую неудалённую. Несуществующая аудитория/ПК — `404`; уже активный, удалённый или отключённый ПК — `409 CONFLICT`. Атомарный переход `pending → active` выставляет `classroomId`, `UpdatedAt`, пишет аудит `workstation.claim`, публикует `workstation.approved` и отправляет подключённому агенту `enrollment.approved`. `GET /unassigned` никогда не раскрывает credential/tokenHash.
+
+`POST /api/v1/workstations/register-lan`: принимает IPv4-адрес и `classroomId`; преподаватель — только в свою аудиторию, администратор — в любую. Если найден `pending`-ПК с тем же `ipAddress` или переданным `workstationId`, он принимается штатным `claim` (без создания дубля). Если активный ПК уже в этой аудитории — возвращается он же; активный ПК из другой аудитории переносится только при наличии доступа к обеим (администратор — всегда), аудит `workstation.lan.move`. Если записи нет, создаётся активный ПК `registrationMethod="lan"` с `tokenHash=null`, `ipAddress`, именем из `hostname`/`ПК <ip>`, аудит `workstation.lan.register`; credential не выдаётся. Повторный вызов идемпотентен по IP. `VALIDATION_ERROR` (400) — некорректный IPv4, `403` — чужая аудитория или чужой активный ПК.
 
 #### Команды и группы
 

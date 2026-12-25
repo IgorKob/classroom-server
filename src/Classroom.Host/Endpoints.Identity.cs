@@ -137,6 +137,11 @@ internal static partial class Endpoints
             var body = await h.BodyAsync();
             return await ApiHelpers.HandleAsync(h, () => core.ClaimWorkstationAsync(h.Auth(core), id, body, h.RequestAborted));
         });
+        app.MapPost("/api/v1/workstations/register-lan", async (HttpContext h, ServerCore core) =>
+        {
+            var body = await h.BodyAsync();
+            return await ApiHelpers.HandleAsync(h, () => core.RegisterLanWorkstationAsync(h.Auth(core), body, h.RequestAborted));
+        });
         app.MapPost("/api/v1/workstations/{id}/approve", async (string id, HttpContext h, ServerCore core) =>
         {
             var body = await h.BodyAsync(optional: true);
