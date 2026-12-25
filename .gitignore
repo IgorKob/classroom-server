@@ -11,6 +11,8 @@ run/
 data/
 artifacts/
 dist/agent/
+dist/*.exe
+dist/SHA256SUMS.txt
 *.pfx
 *.pem
 *.key
