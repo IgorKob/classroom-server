@@ -533,12 +533,12 @@ public sealed class IdentityTests
 
         env.ThrowsCode(() => env.Core.GetMe(null), "AUTH_INVALID");
 
-        var enrolled = env.Enroll("self-pc", classroomId: room); // no registration key -> pending
+        var enrolled = env.Enroll("self-pc", classroomId: room); // no registration key -> pending, classroom is ignored
         var wsAuth = env.Core.Authenticate(enrolled.Token)!;
         var wsMe = Json(env.Core.GetMe(wsAuth));
         Assert.Equal("workstation", wsMe.Text("kind"));
         Assert.Equal(enrolled.Id, wsMe.Text("id"));
         Assert.Equal("pending", wsMe.GetProperty("workstation").Text("registrationStatus"));
-        Assert.Equal(room, wsMe.GetProperty("workstation").Text("classroomId"));
+        Assert.Equal(JsonValueKind.Null, wsMe.GetProperty("workstation").GetProperty("classroomId").ValueKind);
     }
 }

@@ -106,6 +106,8 @@ public sealed partial class ClassroomStore
             "DELETE FROM delivery_targets WHERE delivery_id IN(SELECT id FROM deliveries WHERE initiator_id=@u)",
             ("@u", userId));
         Execute(c, tx, "DELETE FROM deliveries WHERE initiator_id=@u", ("@u", userId));
+        Execute(c, tx,
+            "DELETE FROM staff_transfers WHERE sender_user_id=@u OR recipient_user_id=@u", ("@u", userId));
         Execute(c, tx, "DELETE FROM users WHERE id=@u", ("@u", userId));
         tx.Commit();
     }

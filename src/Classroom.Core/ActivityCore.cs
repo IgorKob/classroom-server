@@ -359,7 +359,9 @@ public sealed partial class ServerCore
     public async Task<object> RunRetentionAsync(CancellationToken ct = default)
     {
         var now = Now();
-        var cleanedFiles = await CleanupExpiredFilesAsync(now, ct);
+        var staffFiles = await ExpireStaffTransfersAsync(now, ct);
+        var staffRows = _store.PurgeStaffTransferHistory();
+        var cleanedFiles = await CleanupExpiredFilesAsync(now, ct) + staffFiles + staffRows;
         var policyDays = SettingLong("retention.policy_history_days", 90);
         var commandDays = SettingLong("retention.commands_days", 30);
         var eventDays = SettingLong("retention.events_days", 30);
@@ -374,7 +376,7 @@ public sealed partial class ServerCore
             _store.Audit(now, "system", "maintenance", "system", "maintenance.retention", "system", "retention",
                 detailsJson: JsonSerializer.Serialize(new
                 {
-                    cleanedFiles, policyRevisions, batches, commands, events, diagnostics, audit, fileRows,
+                    cleanedFiles, staffRows, policyRevisions, batches, commands, events, diagnostics, audit, fileRows,
                 }));
         return new { cleanedFiles, retention = result };
     }

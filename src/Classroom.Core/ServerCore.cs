@@ -362,6 +362,7 @@ public sealed partial class ServerCore
         await ExpireCommandsAsync(now, ct);
         await ExpireLeasesAsync(now, ct);
         await ExpireDeliveriesAsync(now, ct);
+        await ExpireStaffTransfersAsync(now, ct);
         if (now - _lastPolicySweep >= 1000)
         {
             _lastPolicySweep = now;
@@ -447,6 +448,7 @@ public sealed partial class ServerCore
             case "file.progress": await FileProgressAsync(connection, ws, e, ct); break;
             case "file.result": await FileResultAsync(connection, ws, e, ct); break;
             case "delivery.ack": await DeliveryAckAsync(connection, ws, e, ct); break;
+            case "delivery.progress": await DeliveryProgressAsync(connection, ws, e, ct); break;
             default: throw new ProtocolException("UNKNOWN_MESSAGE", $"Неизвестный тип сообщения: {e.Type}");
         }
     }

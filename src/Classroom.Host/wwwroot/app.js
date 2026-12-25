@@ -7,7 +7,7 @@
     auth: sessionStorage.getItem(AUTH_KEY) || '',
     user: null,
     view: 'classrooms',
-    data: { classrooms: [], workstations: [], batches: [], policies: [], files: [], audits: [], users: [], students: [], studentLogins: [], leases: {}, deliveries: [] },
+    data: { classrooms: [], workstations: [], batches: [], policies: [], files: [], audits: [], users: [], students: [], studentLogins: [], leases: {}, deliveries: [], staffDirectory: [], staffInbox: [], staffOutbox: [] },
     pcFilter: 'all',
     busy: false,
     toastTimer: 0,
@@ -31,7 +31,7 @@
   const nowText = () => stampFmt.format(new Date());
 
   const stateClass = status => ({
-    online: 'state--ok', active: 'state--ok', succeeded: 'state--ok', completed: 'state--ok', applied: 'state--ok', ready: 'state--ok',
+    online: 'state--ok', active: 'state--ok', succeeded: 'state--ok', completed: 'state--ok', applied: 'state--ok', ready: 'state--ok', downloaded: 'state--ok',
     offline: 'state--muted', expired: 'state--muted', cancelled: 'state--muted', unassigned: 'state--muted',
     pending: 'state--pending', queued: 'state--pending', awaiting_upload: 'state--pending', awaiting_lan: 'state--pending',
     running: 'state--progress', transferring: 'state--progress', downloading: 'state--progress', uploading: 'state--progress',
@@ -44,7 +44,7 @@
     active: 'активен', queued: 'в очереди', running: 'выполняется', succeeded: 'выполнено', partial: 'частично', failed: 'ошибка',
     timed_out: 'тайм-аут', expired: 'истекло', cancelled: 'отменено', unknown: 'неизвестно',
     completed: 'завершено', awaiting_upload: 'ожидает загрузки', awaiting_lan: 'ожидает LAN', ready: 'готово', downloading: 'загрузка',
-    transferring: 'передача', uploading: 'загрузка', applied: 'применено', drift: 'расхождение', error: 'ошибка', unassigned: 'не назначено',
+    transferring: 'передача', uploading: 'загрузка', downloaded: 'доставлено', applied: 'применено', drift: 'расхождение', error: 'ошибка', unassigned: 'не назначено',
   };
   const stateLabel = status => statusText[status] || status || '—';
   const badge = status => `<span class="state ${stateClass(status)}">${esc(stateLabel(status))} <span class="raw">${esc(status || '')}</span></span>`;
@@ -109,16 +109,16 @@
     el('nav-students').hidden = ctx.user.role !== 'admin';
     el('nav-employees').hidden = ctx.user.role !== 'admin';
     const requested = location.hash.slice(1);
-    const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'employees', 'deliveries', 'journal']
-      : ['classrooms', 'workstations', 'commands', 'policies', 'files', 'deliveries'];
+    const allowed = ctx.user.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'employees', 'deliveries', 'staff-files', 'journal']
+      : ['classrooms', 'workstations', 'commands', 'policies', 'files', 'deliveries', 'staff-files'];
     ctx.view = allowed.includes(requested) ? requested : 'classrooms';
     applyNav();
     await loadAll();
   }
 
   function allowedViews() {
-    return ctx.user?.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'employees', 'deliveries', 'journal']
-      : ['classrooms', 'workstations', 'commands', 'policies', 'files', 'deliveries'];
+    return ctx.user?.role === 'admin' ? ['classrooms', 'workstations', 'commands', 'policies', 'files', 'students', 'employees', 'deliveries', 'staff-files', 'journal']
+      : ['classrooms', 'workstations', 'commands', 'policies', 'files', 'deliveries', 'staff-files'];
   }
 
   function applyNav() {
@@ -128,7 +128,7 @@
     });
     el('crumb-current').textContent = {
       classrooms: 'Аудитории', workstations: 'ПК', commands: 'Команды', policies: 'Политики', files: 'Файлы',
-      students: 'Студенты', employees: 'Сотрудники', deliveries: 'Сообщения', journal: 'Журнал',
+      students: 'Студенты', employees: 'Сотрудники', deliveries: 'Сообщения', 'staff-files': 'Сотрудникам', journal: 'Журнал',
     }[ctx.view] || 'Аудитории';
   }
 
@@ -154,18 +154,24 @@
     setCount('count-students', ctx.data.students.length);
     setCount('count-employees', ctx.data.users.length);
     setCount('count-deliveries', ctx.data.deliveries.length);
+    setCount('count-staff-files', (ctx.data.staffInbox || []).filter(item => item.status === 'ready').length);
   }
 
   async function loadAll(silent = false) {
     if (ctx.busy || !ctx.user) return;
     ctx.busy = true;
     try {
-      const [rooms, pcs, batches, policies, files] = await Promise.all([
-        api('classrooms'), api('workstations'), api('batches?limit=100'), api('policies'), api('file-transfers'),
+      const [rooms, pcs, unassigned, batches, policies, files] = await Promise.all([
+        api('classrooms'), api('workstations'), api('workstations/unassigned'),
+        api('batches?limit=100'), api('policies'), api('file-transfers'),
       ]);
-      const [users, deliveries] = await Promise.all([
+      const allPcs = pcs.concat(unassigned.filter(pc => !pcs.some(item => item.id === pc.id)));
+      const [users, deliveries, staffDirectory, staffInbox, staffOutbox] = await Promise.all([
         ctx.user.role === 'admin' ? api('users') : [],
         api('deliveries?limit=100'),
+        api('staff-directory'),
+        api('staff-transfers?box=inbox'),
+        api('staff-transfers?box=outbox'),
       ]);
       const leases = {};
       await Promise.all(rooms.map(async room => {
@@ -179,7 +185,7 @@
       if (ctx.user.role === 'admin') {
         [students, studentLogins] = await Promise.all([api('students'), api('students/activity?limit=100')]);
       }
-      ctx.data = { classrooms: rooms, workstations: pcs, batches, policies, files, audits, users, students, studentLogins, leases, deliveries };
+      ctx.data = { classrooms: rooms, workstations: allPcs, batches, policies, files, audits, users, students, studentLogins, leases, deliveries, staffDirectory, staffInbox, staffOutbox };
       el('api-status').textContent = 'API подключён';
       el('api-mark').classList.remove('live-mark--down');
       updateCounts();
@@ -311,8 +317,9 @@
     const filter = (key, label, count) => `<button class="chip" type="button" data-action="pc-filter" data-filter="${key}" aria-pressed="${ctx.pcFilter === key}">${esc(label)} <span class="n">${count}</span></button>`;
     const rows = visible.map(pc => {
       const status = pc.availability || 'offline';
-      const action = ctx.user.role !== 'admin' ? '' : pc.registrationStatus === 'pending'
-        ? `<button class="btn btn-primary btn-sm" type="button" data-action="approve-pc" data-id="${esc(pc.id)}">Подтвердить</button>`
+      const action = pc.registrationStatus === 'pending'
+        ? `<button class="btn btn-primary btn-sm" type="button" data-action="approve-pc" data-id="${esc(pc.id)}">Принять в аудиторию</button>`
+        : ctx.user.role !== 'admin' ? ''
         : (pc.registrationStatus === 'revoked' || pc.registrationStatus === 'rejected' || pc.adminStatus === 'disabled')
           ? `<button class="btn btn-secondary btn-sm" type="button" data-action="enable-pc" data-id="${esc(pc.id)}">Разрешить</button>`
           : `<button class="btn btn-danger btn-sm" type="button" data-action="revoke-pc" data-id="${esc(pc.id)}">Отозвать</button>`;
@@ -548,6 +555,40 @@
       ${rows ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>Создано</th><th>Автор</th><th>Сообщение</th><th>Получатели</th><th>Статус</th></tr></thead><tbody>${rows}</tbody></table></div></div>` : empty('Сообщений пока нет.')}`;
   }
 
+  function staffStatusLabel(status) {
+    return { uploading: 'загрузка на сервер', ready: 'на сервере · ожидает получателя', downloaded: 'доставлено',
+      expired: 'истекло', cancelled: 'отменено' }[status] || status;
+  }
+
+  function renderStaffFiles() {
+    const inbox = ctx.data.staffInbox || [];
+    const outbox = ctx.data.staffOutbox || [];
+    const row = (item, incoming) => {
+      const person = incoming ? (item.senderName || 'Сотрудник') : (item.recipientName || 'Сотрудник');
+      const downloadable = item.status === 'ready' || item.status === 'downloaded';
+      const actions = [
+        downloadable ? `<button class="btn btn-secondary btn-sm" type="button" data-action="download-staff-file" data-id="${esc(item.id)}" data-name="${esc(item.fileName)}">Скачать</button>` : '',
+        !incoming && item.state === 'ready' ? `<button class="btn btn-danger btn-sm" type="button" data-action="cancel-staff-file" data-id="${esc(item.id)}">Отменить</button>` : '',
+      ].filter(Boolean).join('') || '<span class="muted">—</span>';
+      return `<tr>
+        <td data-label="${incoming ? 'От кого' : 'Кому'}"><span class="name">${esc(person)}</span><span class="sub">${esc(fmtStamp(item.createdAt))}</span></td>
+        <td data-label="Файл"><span class="name">${esc(item.fileName)}</span><span class="sub">${esc(formatBytes(item.sizeBytes))}${item.comment ? ' · ' + esc(item.comment) : ''}</span></td>
+        <td data-label="Статус">${badge(item.status)}${item.downloadedAt ? `<span class="sub">скачано ${esc(fmtStamp(item.downloadedAt))}</span>` : ''}</td>
+        <td data-label="Действия"><div class="row-actions">${actions}</div></td>
+      </tr>`;
+    };
+    const table = (items, incoming) => items.length
+      ? `<div class="panel panel--table"><div class="table-wrap"><table class="table"><thead><tr><th>${incoming ? 'От кого' : 'Кому'}</th><th>Файл</th><th>Статус</th><th class="actions-col">Действия</th></tr></thead><tbody>${items.map(item => row(item, incoming)).join('')}</tbody></table></div></div>`
+      : empty(incoming ? 'Входящих файлов пока нет.' : 'Вы ещё не отправляли файлы сотрудникам.');
+    const actions = `<button class="btn btn-primary" type="button" data-action="new-staff-file">Отправить файл</button><button class="btn btn-secondary" type="button" data-action="refresh">Обновить</button>`;
+    return `${pageHead('Сотрудникам', actions)}
+      <p class="panel-footnote" style="margin:0 0 16px">Файлы хранятся на сервере и доступны только отправителю, получателю и администратору.</p>
+      <div class="section-head"><h2>Входящие</h2><span class="n">${inbox.length}</span></div>
+      ${table(inbox, true)}
+      <div class="section-head" style="margin-top:24px"><h2>Исходящие</h2><span class="n">${outbox.length}</span></div>
+      ${table(outbox, false)}`;
+  }
+
   function renderEmployees() {
     const users = ctx.data.users || [];
     const rows = users.map(user => {
@@ -626,7 +667,7 @@
 
   function render() {
     if (!ctx.user) return;
-    const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, students: renderStudents, employees: renderEmployees, deliveries: renderDeliveries, journal: renderJournal };
+    const renderers = { classrooms: renderClassrooms, workstations: renderWorkstations, commands: renderCommands, policies: renderPolicies, files: renderFiles, students: renderStudents, employees: renderEmployees, deliveries: renderDeliveries, 'staff-files': renderStaffFiles, journal: renderJournal };
     el('loading-note').hidden = true;
     el('view-root').innerHTML = (renderers[ctx.view] || renderClassrooms)();
   }
@@ -839,13 +880,91 @@
     if (!pc) return;
     if (!ctx.data.classrooms.length) { toast('Сначала создайте аудиторию', true); return; }
     const options = ctx.data.classrooms.map(room => `<option value="${esc(room.id)}" ${room.id === pc.classroomId ? 'selected' : ''}>${esc(room.number)} · ${esc(room.name)}</option>`).join('');
-    modalBase('Подтвердить ПК', pc.displayName || pc.name, `<form id="modal-form">
+    modalBase('Принять ПК в аудиторию', pc.displayName || pc.name, `<form id="modal-form">
       <div class="field"><label for="approve-room">Аудитория</label><select id="approve-room" name="classroomId" required>${options}</select></div>
-      ${modalActions('Подтвердить')}
+      ${modalActions('Принять в аудиторию')}
     </form>`);
     attachModalForm(async () => {
-      await api('workstations/' + encodeURIComponent(pcId) + '/approve', { method: 'POST', body: { classroomId: el('approve-room').value } });
-      return 'ПК подтверждён';
+      await api('workstations/' + encodeURIComponent(pcId) + '/claim', { method: 'POST', body: { classroomId: el('approve-room').value } });
+      return 'ПК принят в аудиторию';
+    });
+  }
+
+  function uploadStaffFile(id, file) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', '/api/v1/staff-transfers/' + encodeURIComponent(id) + '/content');
+      xhr.setRequestHeader('Authorization', 'Bearer ' + ctx.auth);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      const submit = el('modal-form')?.querySelector('button[type="submit"]');
+      if (submit) submit.textContent = 'Загрузка на сервер: 0%';
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && submit) submit.textContent = `Загрузка на сервер: ${Math.round(event.loaded * 100 / event.total)}%`;
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(); return; }
+        let message = `Не удалось загрузить файл на сервер (${xhr.status})`;
+        try {
+          const payload = JSON.parse(xhr.responseText);
+          if (payload?.error?.message) message = payload.error.message;
+        } catch { /* ответ не JSON */ }
+        if (xhr.status === 401) expireSession();
+        reject(new Error(message));
+      };
+      xhr.onerror = () => reject(new Error('Не удалось загрузить файл на сервер'));
+      xhr.send(file);
+    });
+  }
+
+  async function downloadStaffFile(id, fileName) {
+    const response = await fetch('/api/v1/staff-transfers/' + encodeURIComponent(id) + '/content', {
+      headers: { Authorization: 'Bearer ' + ctx.auth },
+    });
+    if (!response.ok) {
+      let message = `Не удалось скачать файл (${response.status})`;
+      try {
+        const payload = await response.json();
+        if (payload?.error?.message) message = payload.error.message;
+      } catch { /* ответ не JSON */ }
+      if (response.status === 401) expireSession();
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName || 'file';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function showStaffFileModal() {
+    const directory = ctx.data.staffDirectory || [];
+    if (!directory.length) { toast('Нет других активных сотрудников для отправки', true); return; }
+    const options = directory.map(user => `<option value="${esc(user.id)}">${esc(user.displayName || user.role)} · ${esc(roleText(user.role))}</option>`).join('');
+    modalBase('Файл сотруднику', 'Файл будет загружен на сервер и доступен только получателю, отправителю и администратору.', `<form id="modal-form">
+      <div class="field"><label for="staff-recipient">Получатель</label><select id="staff-recipient" name="recipientId" required>${options}</select></div>
+      <div class="field"><label for="staff-comment">Комментарий</label><textarea id="staff-comment" name="comment" maxlength="2000" rows="3" placeholder="Необязательно"></textarea></div>
+      <div class="field"><label for="staff-file">Файл</label><input id="staff-file" name="file" type="file" required></div>
+      <p class="form-hint">После загрузки файл ожидает получателя и будет удалён по истечении срока хранения.</p>
+      ${modalActions('Отправить файл')}
+    </form>`);
+    attachModalForm(async () => {
+      const file = el('staff-file')?.files?.[0];
+      if (!file) throw new Error('Выберите файл');
+      const metadata = await api('staff-transfers', {
+        method: 'POST',
+        body: { recipientId: el('staff-recipient').value, comment: el('staff-comment').value.trim(), fileName: file.name, sizeBytes: file.size },
+      });
+      try {
+        await uploadStaffFile(metadata.id, file);
+      } catch (error) {
+        try { await api('staff-transfers/' + encodeURIComponent(metadata.id) + '/cancel', { method: 'POST' }); } catch { /* уже истекла или удалена */ }
+        throw error;
+      }
+      return 'Файл отправлен сотруднику';
     });
   }
 
@@ -897,6 +1016,20 @@
       return;
     }
     if (action === 'new-student') { showStudentModal(); return; }
+    if (action === 'new-staff-file') { showStaffFileModal(); return; }
+    if (action === 'download-staff-file') {
+      await downloadStaffFile(data.id, data.name || 'file');
+      toast('Файл скачан');
+      await loadAll(true);
+      return;
+    }
+    if (action === 'cancel-staff-file') {
+      if (!confirm('Отменить передачу файла сотруднику?')) return;
+      await api('staff-transfers/' + encodeURIComponent(data.id) + '/cancel', { method: 'POST' });
+      toast('Передача отменена');
+      await loadAll(true);
+      return;
+    }
     if (action === 'new-command') { showCommandModal(); return; }
     if (action === 'new-policy') { showPolicyModal(); return; }
     if (action === 'registration-key') { showRegistrationKeyModal(); return; }
@@ -1020,7 +1153,7 @@
     });
     setInterval(() => {
       if (!ctx.user || ctx.busy || el('modal').open || document.visibilityState !== 'visible') return;
-      if (ctx.view === 'workstations' || ctx.view === 'commands' || ctx.view === 'files' || ctx.view === 'students') loadAll(true);
+      if (ctx.view === 'workstations' || ctx.view === 'commands' || ctx.view === 'files' || ctx.view === 'students' || ctx.view === 'staff-files') loadAll(true);
     }, 8000);
   }
 

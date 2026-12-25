@@ -123,7 +123,7 @@ public sealed partial class ServerCore
         if (requested is not ("auto" or "vps" or "lan")) throw new ProtocolException("VALIDATION_ERROR", "transport: auto, vps или lan");
         var now = Now();
         var quota = Math.Max(0, SettingLong("file.vps_quota_bytes", 1L * 1024 * 1024 * 1024));
-        var reserved = _store.GetVpsReservedBytes(now);
+        var reserved = _store.GetVpsReservedBytes(now) + _store.DeliveryReservedBytes(now) + _store.StaffReservedBytes(now);
         var fitsQuota = quota > 0 && reserved + size <= quota;
         var allowLan = SettingBool("file.allow_lan", true);
         var threshold = Math.Max(0, SettingLong("file.vps_threshold_bytes", 10L * 1024 * 1024));

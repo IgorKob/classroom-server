@@ -122,7 +122,9 @@
 | `POST /api/v1/registration-keys` | admin | выпустить ключ |
 | `POST /api/v1/workstations/enroll` | без токена; лимит `enroll` | зарегистрировать ПК |
 | `GET /api/v1/workstations` | user | admin — все неудалённые; teacher — ПК своих аудиторий |
+| `GET /api/v1/workstations/unassigned` | admin или teacher | только `pending` ПК с `classroomId=null`, без credential |
 | `GET /api/v1/workstations/{id}` | user или сам ПК | `{workstation, modules, lease}` |
+| `POST /api/v1/workstations/{id}/claim` | admin или teacher | `{classroomId}`; принять pending ПК в активную аудиторию |
 | `POST /api/v1/workstations/{id}/approve` | admin | pending → active; `{classroomId?}` |
 | `PATCH /api/v1/workstations/{id}` | admin | `registrationStatus`, `adminStatus`, `classroomId`, `displayName` |
 | `DELETE /api/v1/workstations/{id}` | admin | мягкое удаление и отзыв |
@@ -139,6 +141,8 @@
 - `GET /api/v1/workstations/{id}` дополнительно возвращает `modules`: `[{module, version, capabilities, reportedAt}]`, и `lease` (текущая аренда аудитории ПК или `null`).
 - `PATCH`: допустимые `registrationStatus` — `pending|active|rejected|revoked`, `adminStatus` — `active|disabled`. При `revoked`/`rejected` или `adminStatus=disabled` текущее WS-соединение ПК закрывается. При переводе в `active` ПК получает `workstation.status`.
 - `DELETE` выставляет `deletedAt` и `registrationStatus=revoked`, закрывает соединение. `POST /restore` снимает `deletedAt`, ставит `registrationStatus=pending` (ПК нужно одобрить заново), сохраняет `adminStatus` и `classroomId`, публикует `workstation.restored` и возвращает объект ПК. Credential при этом не меняется.
+
+`POST /api/v1/workstations/{id}/claim`: преподаватель может принять ПК только в аудиторию из своих `classroomIds` (иначе `403`), администратор — в любую неудалённую. Несуществующая аудитория/ПК — `404`; уже активный, удалённый или отключённый ПК — `409 CONFLICT`. Атомарный переход `pending → active` выставляет `classroomId`, `UpdatedAt`, пишет аудит `workstation.claim`, публикует `workstation.approved` и отправляет подключённому агенту `enrollment.approved`. `GET /unassigned` никогда не раскрывает credential/tokenHash.
 
 #### Команды и группы
 
@@ -430,14 +434,33 @@ Content-Type: application/json
 ```
 
 - С ключом `classroomId` берётся из ключа; ключ расходуется (увеличивается `uses`). Неверный/исчерпанный ключ — `409 REGISTRATION_KEY_INVALID`.
-- Без `registrationKey` (или пустого) ПК создаётся в `pending`, `registrationMethod=admin_approval`; `classroomId` берётся из тела, может быть `null`. Credential возвращается и для pending: ПК может подключиться к `/ws`, но до одобрения доступны только `heartbeat` и `client.hello` (иначе `ENROLLMENT_PENDING`).
+- Без `registrationKey` (или пустого) ПК создаётся в `pending`, `registrationMethod=admin_approval`, `classroomId=null`; переданный в теле `classroomId` игнорируется. Credential возвращается и для pending: ПК может подключиться к `/ws`, но до одобрения доступны только `heartbeat` и `client.hello` (иначе `ENROLLMENT_PENDING`).
 - `name` обязателен, до 128; `displayName` по умолчанию `name`, до 128; `modules` — необязательный массив `{module, version, capabilities?}`; записи без непустых `module` и `version` игнорируются. `capabilities` сохраняется как переданный JSON (по умолчанию `[]`).
 - Одобрение: `POST /api/v1/workstations/{id}/approve` с `{classroomId?}`; тело можно не передавать. Ответ — объект ПК; подключённый ПК получает `enrollment.approved {workstationId, classroomId, registrationStatus:"active"}`. После одобрения ПК может повторить `client.hello` и получить `ready`.
+- Новое принятие преподавателем/администратором: `POST /api/v1/workstations/{id}/claim` с `{classroomId}`, только для `pending`. Успех возвращает объект ПК и также отправляет агенту `enrollment.approved`; агенту нужно повторить `client.hello`.
 - Ответы `GET /api/v1/workstations` и `PATCH`/`approve` содержат объект ПК (см. 2.1), без `credential`.
 
 ### 2.4 Передача файлов
 
 См. таблицы и правила выше. Ключевые WS-сообщения и HTTP-примеры — в 3.4.
+
+### 2.4.1 Файлы сотрудникам через VPS
+
+| Метод и путь | Доступ | Назначение |
+| --- | --- | --- |
+| `GET /api/v1/staff-directory` | admin/teacher | активные неудалённые сотрудники, кроме текущего: `{id,displayName,role}` |
+| `POST /api/v1/staff-transfers` | admin/teacher | метаданные `{recipientId,fileName,sizeBytes,comment?,sha256?}`; файл ещё не загружен (`status=uploading`) |
+| `PUT /api/v1/staff-transfers/{id}/content` | только отправитель | тело — файл; `Content-Length` сверяется с `sizeBytes`; сервер считает SHA-256 |
+| `GET /api/v1/staff-transfers?box=inbox\|outbox` | admin/teacher | свои входящие/исходящие (не более `limit`, по умолчанию 200) |
+| `GET /api/v1/staff-transfers/{id}/content` | отправитель, получатель или admin | скачать файл; первое успешное скачивание получателем ставит `downloaded` и `downloaded_at` |
+| `POST /api/v1/staff-transfers/{id}/cancel` | отправитель или admin | отменить передачу до скачивания получателем; файл удаляется |
+
+- Получатель — активный неудалённый сотрудник, не сам отправитель. Неактивный/неизвестный получатель — `404`; попытка отправить самому себе, неверный размер/имя/комментарий/SHA — `VALIDATION_ERROR`; нехватка общей квоты `file.vps_quota_bytes` — `409 QUOTA_EXCEEDED`.
+- `POST` создаёт запись в состоянии `ready` без файла (наружу `status=uploading`); срок хранения — `retention.files_hours` (1–8760 часов). `PUT` проверяет отправителя, размер и необязательный `sha256`, пишет файл атомарно, сохраняет вычисленный SHA-256, аудит `staff_file.send` и рассылает `staff_transfer.updated` отправителю и получателю. Повторный `PUT` после успешной загрузки — `409 CONFLICT`.
+- `state`: `ready`, `downloaded`, `expired`, `cancelled`. `status` совпадает с состоянием, кроме незавершённой загрузки: `uploading` → `ready` → `downloaded`. Содержимое доступно только после завершённого `PUT`; скачивание отправителем или администратором не меняет состояние доставки, но пишется в аудит `staff_file.download` (как и скачивание получателем).
+- Поля ответа: `id, senderId, senderName, recipientId, recipientName, comment, fileName, sizeBytes, sha256, state, status, uploaded, createdAt, expiresAt, downloadedAt`. Только собственные `box`-списки; `GET .../{id}/content` для постороннего сотрудника — `403`.
+- `staff_transfer.updated` — приватное WS-сообщение пользователю (без подписки по темам), отправляется обеим сторонам после загрузки, скачивания получателем, отмены и истечения. После офлайн-периода получатель видит файл в `box=inbox`.
+- Sweep помечает просроченные `ready`/`downloaded` как `expired`, удаляет файл и пишет аудит `staff_file.expire`; retention удаляет строки `expired`/`cancelled`. Отмена пишет `staff_file.cancel`. Квота VPS общая с `file-transfers` и `deliveries`. При полном удалении сотрудника его передачи и файлы удаляются.
 
 ### 2.5 Политики
 
@@ -823,6 +846,8 @@ Ack:
 | `heartbeat` | `{}` | `heartbeat.ack {at}` (replyTo); обновляет `lastSeen` ПК/сессию |
 | `inventory.report` | `{hardware?, software?}` | `inventory.ack {receivedAt, sha256}`; событие `inventory.updated`; снимок перезаписывается |
 | `diagnostic.report` | `{code, severity?, message?, data?}` | `diagnostic.ack {receivedAt}`; событие `diagnostic.warning`; запись в `diagnostic_events` |
+| `delivery.ack` | `{deliveryId, status: "delivered" или "failed", error?}` | `delivery.ack {deliveryId,status}`; обновляет target, уведомляет инициатора `delivery.updated` |
+| `delivery.progress` | `{deliveryId, bytesDone}` | `delivery.progress.ack {deliveryId,bytesDone,sizeBytes,progress}`; эфемерное событие `delivery.progress` и `delivery.updated` инициатору |
 | `help.request` | `{message?}` | `help.accepted {id}`; событие `help.requested` |
 
 - `inventory.report`: отсутствующие `hardware`/`software` заменяются на `{}`/`[]`; `sha256` считается от канонизированного JSON `{"hardware":<hardware>,"software":<software>}`. REST-чтения инвентаря нет.
@@ -879,6 +904,7 @@ Ack:
 | `file.uploaded`, `file.completed`, `file.failed`, `file.expired` | загрузка, завершение, ошибка, истечение | да |
 | `file.progress` | прогресс передачи | нет |
 | `inventory.updated`, `diagnostic.warning`, `help.requested`, `help.accepted`, `help.completed`, `help.cancelled` | инвентарь, диагностика, помощь | да |
+| `delivery.progress` | прогресс приёма файла агентом | нет |
 
 `command.cancel.requested` публикуется при отправке `command.cancel`; `command.cancel.rejected` — при reject от ПК. `file.failed` при ошибке HTTP-загрузки не содержит `transferId` и имеет `classroomId=null, workstationId=null`; при ошибке LAN/VPS-результата содержит `transferId` и привязку к ПК.
 

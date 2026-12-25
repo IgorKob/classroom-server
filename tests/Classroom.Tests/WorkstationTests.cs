@@ -91,10 +91,12 @@ public sealed class WorkstationTests
 
         var pending = env.Enroll("pending-pc", classroomId: room);
         Assert.Equal("pending", pending.Status);
-        Assert.Equal(room, pending.ClassroomId);
+        // an unkeyed agent cannot choose a classroom by putting it in the enrollment body
+        Assert.Null(pending.ClassroomId);
 
         var ws = env.Store.GetWorkstationById(pending.Id)!;
         Assert.Equal("pending", ws.RegistrationStatus);
+        Assert.Null(ws.ClassroomId);
         Assert.Equal("admin_approval", ws.RegistrationMethod);
         Assert.Equal("active", ws.AdminStatus);
 
@@ -121,14 +123,15 @@ public sealed class WorkstationTests
         await env.Core.SendAsync(conn, "heartbeat", new { });
         Assert.Single(conn.OfType("heartbeat.ack"));
 
-        // only an admin can approve; unknown ids are reported as not found
+        // the legacy approve endpoint stays admin-only; unknown ids are reported as not found
         env.CreateUser("approver_teacher", "teacher", room);
         var teacher = env.LoginAuth("approver_teacher", CoreEnv.UserLogin);
         env.ThrowsCode(() => env.Core.ApproveWorkstationAsync(teacher, pending.Id, Json(new { })).GetAwaiter().GetResult(), "FORBIDDEN");
         env.ThrowsCode(() => env.Core.ApproveWorkstationAsync(env.Admin, "missing-ws", Json(new { })).GetAwaiter().GetResult(), "NOT_FOUND");
 
         conn.Clear();
-        var approved = Json(await env.Core.ApproveWorkstationAsync(env.Admin, pending.Id, Json(new { })));
+        var approved = Json(await env.Core.ApproveWorkstationAsync(env.Admin, pending.Id,
+            Json(new { classroomId = room })));
         Assert.Equal("active", approved.Text("registrationStatus"));
         Assert.Equal(room, approved.Text("classroomId"));
         Assert.Equal(1, conn.Count("enrollment.approved"));

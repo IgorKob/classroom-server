@@ -199,6 +199,8 @@ public sealed partial class ServerCore
             throw new ProtocolException("CONFLICT",
                 "У сотрудника есть созданные политики. Сначала удалите или переназначьте их.");
         var now = Now();
+        foreach (var transfer in _store.ListStaffTransfersForUser(id))
+            TryDelete(StoredFilePath(transfer.StorageKey));
         _store.PurgeUser(id, ctx.Actor.Id, now);
         await CloseUserConnectionsAsync(id, "Учётная запись удалена навсегда");
         _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "user.purge", "user", id);

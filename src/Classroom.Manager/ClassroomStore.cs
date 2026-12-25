@@ -47,6 +47,17 @@ public sealed partial class ClassroomStore
             cmd.ExecuteNonQuery();
         }
 
+        using (var column = c.CreateCommand())
+        {
+            column.CommandText = "SELECT COUNT(*) FROM pragma_table_info('delivery_targets') WHERE name='bytes_done'";
+            if (Convert.ToInt64(column.ExecuteScalar()) == 0)
+            {
+                using var alter = c.CreateCommand();
+                alter.CommandText = "ALTER TABLE delivery_targets ADD COLUMN bytes_done INTEGER NOT NULL DEFAULT 0";
+                alter.ExecuteNonQuery();
+            }
+        }
+
         using var tx = c.BeginTransaction();
         using (var cmd = c.CreateCommand())
         {
@@ -59,7 +70,9 @@ public sealed partial class ClassroomStore
                     (4,'help_requests',@now),
                     (5,'source_build',@now),
                     (6,'student_accounts',@now),
-                    (7,'teacher_deliveries',@now);
+                    (7,'teacher_deliveries',@now),
+                    (8,'delivery_progress',@now),
+                    (9,'staff_transfers',@now);
                 """;
             cmd.Parameters.AddWithValue("@now", Now());
             cmd.ExecuteNonQuery();
@@ -245,8 +258,18 @@ public sealed partial class ClassroomStore
         CREATE TABLE IF NOT EXISTS delivery_targets(
             delivery_id TEXT NOT NULL REFERENCES deliveries(id), workstation_id TEXT NOT NULL REFERENCES workstations(id),
             status TEXT NOT NULL CHECK(status IN ('waiting','delivered','failed','cancelled','expired')),
-            error TEXT, delivered_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY(delivery_id, workstation_id));
+            error TEXT, delivered_at INTEGER, updated_at INTEGER NOT NULL,
+            bytes_done INTEGER NOT NULL DEFAULT 0 CHECK(bytes_done>=0), PRIMARY KEY(delivery_id, workstation_id));
         CREATE INDEX IF NOT EXISTS ix_delivery_targets_ws ON delivery_targets(workstation_id, status);
+        CREATE TABLE IF NOT EXISTS staff_transfers(
+            id TEXT PRIMARY KEY, sender_user_id TEXT NOT NULL REFERENCES users(id),
+            recipient_user_id TEXT NOT NULL REFERENCES users(id), comment TEXT NOT NULL DEFAULT '',
+            file_name TEXT NOT NULL, size_bytes INTEGER NOT NULL CHECK(size_bytes>=0), sha256 TEXT,
+            storage_key TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('ready','downloaded','expired','cancelled')),
+            created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, downloaded_at INTEGER);
+        CREATE INDEX IF NOT EXISTS ix_staff_transfers_sender ON staff_transfers(sender_user_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS ix_staff_transfers_recipient ON staff_transfers(recipient_user_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS ix_staff_transfers_expiry ON staff_transfers(expires_at);
         """;
 
     public static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

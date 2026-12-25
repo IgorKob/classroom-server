@@ -14,10 +14,12 @@ public sealed partial class ServerCore
         var targets = _store.ListDeliveryTargets(d.Id).Select(t =>
         {
             var ws = _store.GetWorkstationById(t.WorkstationId);
+            var bytesDone = t.Status == "delivered" ? d.SizeBytes : Math.Min(t.BytesDone, d.SizeBytes);
             return (object)new
             {
                 workstationId = t.WorkstationId, displayName = ws?.DisplayName ?? ws?.Name ?? t.WorkstationId,
                 status = t.Status, error = t.Error, deliveredAt = t.DeliveredAt,
+                bytesDone, sizeBytes = d.SizeBytes, progress = d.SizeBytes == 0 ? 0 : bytesDone * 100 / d.SizeBytes,
             };
         }).ToList();
         var states = _store.ListDeliveryTargets(d.Id).Select(t => t.Status).ToList();
@@ -102,7 +104,8 @@ public sealed partial class ServerCore
             if (fileName is not null)
             {
                 var quota = SettingLong("file.vps_quota_bytes", 1_073_741_824);
-                if (quota <= 0 || _store.GetVpsReservedBytes(now) + _store.DeliveryReservedBytes(now) + sizeBytes > quota)
+                if (quota <= 0 || _store.GetVpsReservedBytes(now) + _store.DeliveryReservedBytes(now) +
+                    _store.StaffReservedBytes(now) + sizeBytes > quota)
                     throw new ProtocolException("QUOTA_EXCEEDED", "Недостаточно места для файла");
             }
             key ??= "auto-" + NewId();
@@ -238,7 +241,8 @@ public sealed partial class ServerCore
                 if (old.State != "ready" || old.StorageKey is null || !File.Exists(StoredFilePath(old.StorageKey)))
                     throw new ProtocolException("EXPIRED", "Файл больше недоступен");
                 var quota = SettingLong("file.vps_quota_bytes", 1_073_741_824);
-                if (quota <= 0 || _store.GetVpsReservedBytes(now) + _store.DeliveryReservedBytes(now) + old.SizeBytes > quota)
+                if (quota <= 0 || _store.GetVpsReservedBytes(now) + _store.DeliveryReservedBytes(now) +
+                    _store.StaffReservedBytes(now) + old.SizeBytes > quota)
                     throw new ProtocolException("QUOTA_EXCEEDED", "Недостаточно места для повтора файла");
             }
             key ??= "auto-" + NewId();
@@ -305,12 +309,46 @@ public sealed partial class ServerCore
         _store.SaveDeliveryTarget(target with
         {
             Status = status, Error = error, DeliveredAt = status == "delivered" ? now : null, UpdatedAt = now,
+            BytesDone = status == "delivered" ? delivery.SizeBytes : target.BytesDone,
         });
         delivery.UpdatedAt = now;
         _store.SaveDelivery(delivery);
         _store.Audit(now, "workstation", ws.Id, "workstation", "delivery.ack", "delivery", id, ws.ClassroomId,
             status == "failed" ? "failed" : "success", error);
         await SendAsync(connection, "delivery.ack", new { deliveryId = id, status }, ct, e.Id);
+        await NotifyDeliveryAsync(delivery.InitiatorId, id).ConfigureAwait(false);
+    }
+
+    private async Task DeliveryProgressAsync(ClientConnection connection, WorkstationRecord ws, Envelope e,
+        CancellationToken ct)
+    {
+        var id = e.Payload.RequiredText("deliveryId");
+        var delivery = _store.GetDelivery(id) ?? throw new ProtocolException("NOT_FOUND", "Отправление не найдено");
+        var target = _store.GetDeliveryTarget(id, ws.Id) ?? throw new ProtocolException("FORBIDDEN", "Чужое отправление");
+        if (delivery.FileName is null || delivery.SizeBytes <= 0)
+            throw new ProtocolException("VALIDATION_ERROR", "У отправления нет файла");
+        var bytesDone = e.Payload.Long("bytesDone") ?? throw new ProtocolException("VALIDATION_ERROR", "bytesDone обязателен");
+        if (bytesDone < 0 || bytesDone > delivery.SizeBytes)
+            throw new ProtocolException("VALIDATION_ERROR", "bytesDone вне диапазона");
+        if (target.Status != "waiting")
+            throw new ProtocolException("CONFLICT", "Отправление уже завершено");
+        if (bytesDone < target.BytesDone)
+            throw new ProtocolException("CONFLICT", "Прогресс не может уменьшаться");
+        var now = Now();
+        if (delivery.ExpiresAt <= now) throw new ProtocolException("EXPIRED", "Срок отправления истёк");
+        if (bytesDone > target.BytesDone)
+        {
+            target = target with { BytesDone = bytesDone, UpdatedAt = now };
+            _store.SaveDeliveryTarget(target);
+            delivery.UpdatedAt = now;
+            _store.SaveDelivery(delivery);
+        }
+        var progress = bytesDone * 100 / delivery.SizeBytes;
+        await SendAsync(connection, "delivery.progress.ack",
+            new { deliveryId = id, bytesDone, sizeBytes = delivery.SizeBytes, progress }, ct, e.Id);
+        await PublishEventAsync("delivery.progress",
+            new { deliveryId = id, workstationId = ws.Id, bytesDone, sizeBytes = delivery.SizeBytes, progress, status = "waiting" },
+            ws.ClassroomId, ws.Id, "info", ct, persist: false);
         await NotifyDeliveryAsync(delivery.InitiatorId, id).ConfigureAwait(false);
     }
 

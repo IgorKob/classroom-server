@@ -300,6 +300,21 @@ public sealed partial class ClassroomStore
         cmd.ExecuteNonQuery();
     }
 
+    public bool TryClaimWorkstation(string id, string classroomId, long now)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            UPDATE workstations SET classroom_id=@classroom, registration_status='active', updated_at=@now,
+                version=version+1
+            WHERE id=@id AND deleted_at IS NULL AND registration_status='pending' AND admin_status='active'
+            """;
+        cmd.Parameters.AddWithValue("@classroom", classroomId);
+        cmd.Parameters.AddWithValue("@now", now);
+        cmd.Parameters.AddWithValue("@id", id);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     private static void AddWorkstation(SqliteCommand cmd, WorkstationRecord w)
     {
         cmd.Parameters.AddWithValue("@id", w.Id);

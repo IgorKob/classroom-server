@@ -163,7 +163,7 @@ public sealed partial class ServerCore
         if (string.IsNullOrWhiteSpace(displayName)) displayName = name;
         if (displayName.Length > 128) throw new ProtocolException("VALIDATION_ERROR", "Слишком длинное отображаемое имя");
         RegistrationKeyRecord? key = null;
-        var classroomId = body.Text("classroomId");
+        string? classroomId = null;
         var plaintextKey = body.Text("registrationKey");
         if (!string.IsNullOrWhiteSpace(plaintextKey))
         {
@@ -295,6 +295,40 @@ public sealed partial class ServerCore
         var allowed = AllowedClassroomIds(ctx.Actor).ToHashSet(StringComparer.Ordinal);
         return _store.ListWorkstations().Where(w => ctx.Actor.IsAdmin || (w.ClassroomId is not null && allowed.Contains(w.ClassroomId)))
             .Select(w => ViewWorkstation(w, Online(w.Id))).ToList();
+    }
+
+    public IReadOnlyList<object> ListUnassignedWorkstations(AuthContext? auth)
+    {
+        RequireUser(auth);
+        return _store.ListWorkstations()
+            .Where(w => w.DeletedAt is null && w.RegistrationStatus == "pending" && w.ClassroomId is null)
+            .Select(w => ViewWorkstation(w, Online(w.Id))).ToList();
+    }
+
+    public async Task<object> ClaimWorkstationAsync(AuthContext? auth, string id, JsonElement body,
+        CancellationToken ct = default)
+    {
+        var ctx = RequireUser(auth);
+        var classroomId = body.RequiredText("classroomId").Trim();
+        var room = _store.GetClassroom(classroomId);
+        if (room is null || room.DeletedAt is not null)
+            throw new ProtocolException("NOT_FOUND", "Аудитория не найдена");
+        EnsureClassroomAccess(ctx.Actor, classroomId);
+        var ws = _store.GetWorkstationById(id);
+        if (ws is null || ws.DeletedAt is not null)
+            throw new ProtocolException("NOT_FOUND", "ПК не найден");
+        if (ws.RegistrationStatus != "pending" || ws.AdminStatus != "active")
+            throw new ProtocolException("CONFLICT", "ПК уже принят или недоступен для принятия");
+        var now = Now();
+        if (!_store.TryClaimWorkstation(id, classroomId, now))
+            throw new ProtocolException("CONFLICT", "ПК уже принят или недоступен для принятия");
+        var updated = _store.GetWorkstationById(id)!;
+        _store.Audit(now, "user", ctx.Actor.Id, ctx.Actor.Role, "workstation.claim", "workstation", id, classroomId);
+        await SendToWorkstationAsync(id, Envelope.Create("enrollment.approved",
+            new { workstationId = id, classroomId, registrationStatus = "active" }), ct);
+        await PublishEventAsync("workstation.approved", new { workstationId = id, classroomId },
+            classroomId, id, "info", ct);
+        return ViewWorkstation(updated, Online(id));
     }
 
     public object GetWorkstation(AuthContext? auth, string id)

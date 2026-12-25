@@ -7,7 +7,7 @@ public sealed partial class ClassroomStore
     private const string DeliveryColumns =
         "id,initiator_id,idempotency_key,text,file_name,size_bytes,sha256,storage_key,state,created_at,updated_at,expires_at,retry_of";
     private const string DeliveryTargetColumns =
-        "delivery_id,workstation_id,status,error,delivered_at,updated_at";
+        "delivery_id,workstation_id,status,error,delivered_at,updated_at,bytes_done";
 
     private static DeliveryRecord ReadDelivery(SqliteDataReader r) => new()
     {
@@ -18,7 +18,7 @@ public sealed partial class ClassroomStore
     };
 
     private static DeliveryTargetRecord ReadDeliveryTarget(SqliteDataReader r) => new(
-        r.GetString(0), r.GetString(1), r.GetString(2), NStr(r, 3), NLong(r, 4), r.GetInt64(5));
+        r.GetString(0), r.GetString(1), r.GetString(2), NStr(r, 3), NLong(r, 4), r.GetInt64(5), r.GetInt64(6));
 
     public DeliveryRecord? GetDelivery(string id)
     {
@@ -101,7 +101,7 @@ public sealed partial class ClassroomStore
             cmd.Transaction = tx;
             cmd.CommandText = $"""
                 INSERT INTO delivery_targets({DeliveryTargetColumns})
-                VALUES(@id,@workstation,@status,@error,@delivered,@updated)
+                VALUES(@id,@workstation,@status,@error,@delivered,@updated,@bytes)
                 """;
             cmd.Parameters.AddWithValue("@id", target.DeliveryId);
             cmd.Parameters.AddWithValue("@workstation", target.WorkstationId);
@@ -109,6 +109,7 @@ public sealed partial class ClassroomStore
             cmd.Parameters.AddWithValue("@error", (object?)target.Error ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@delivered", (object?)target.DeliveredAt ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@updated", target.UpdatedAt);
+            cmd.Parameters.AddWithValue("@bytes", target.BytesDone);
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
@@ -131,7 +132,7 @@ public sealed partial class ClassroomStore
         using var c = Open();
         using var cmd = c.CreateCommand();
         cmd.CommandText = """
-            UPDATE delivery_targets SET status=@status,error=@error,delivered_at=@delivered,updated_at=@updated
+            UPDATE delivery_targets SET status=@status,error=@error,delivered_at=@delivered,updated_at=@updated,bytes_done=@bytes
             WHERE delivery_id=@id AND workstation_id=@workstation
             """;
         cmd.Parameters.AddWithValue("@id", target.DeliveryId);
@@ -140,6 +141,7 @@ public sealed partial class ClassroomStore
         cmd.Parameters.AddWithValue("@error", (object?)target.Error ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@delivered", (object?)target.DeliveredAt ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@updated", target.UpdatedAt);
+        cmd.Parameters.AddWithValue("@bytes", target.BytesDone);
         cmd.ExecuteNonQuery();
     }
 

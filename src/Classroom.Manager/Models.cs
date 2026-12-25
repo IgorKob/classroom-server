@@ -155,4 +155,9 @@ public sealed class DeliveryRecord
 }
 
 public sealed record DeliveryTargetRecord(
-    string DeliveryId, string WorkstationId, string Status, string? Error, long? DeliveredAt, long UpdatedAt);
+    string DeliveryId, string WorkstationId, string Status, string? Error, long? DeliveredAt, long UpdatedAt,
+    long BytesDone = 0);
+
+public sealed record StaffTransferRecord(
+    string Id, string SenderUserId, string RecipientUserId, string Comment, string FileName, long SizeBytes,
+    string? Sha256, string StorageKey, string State, long CreatedAt, long ExpiresAt, long? DownloadedAt);

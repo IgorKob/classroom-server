@@ -10,6 +10,7 @@ obj/
 run/
 data/
 artifacts/
+dist/agent/
 *.pfx
 *.pem
 *.key

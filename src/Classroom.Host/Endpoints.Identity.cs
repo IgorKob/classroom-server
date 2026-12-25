@@ -128,8 +128,15 @@ internal static partial class Endpoints
 
         app.MapGet("/api/v1/workstations", (HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.ListWorkstations(h.Auth(core))));
+        app.MapGet("/api/v1/workstations/unassigned", (HttpContext h, ServerCore core) =>
+            ApiHelpers.Handle(() => core.ListUnassignedWorkstations(h.Auth(core))));
         app.MapGet("/api/v1/workstations/{id}", (string id, HttpContext h, ServerCore core) =>
             ApiHelpers.Handle(() => core.GetWorkstation(h.Auth(core), id)));
+        app.MapPost("/api/v1/workstations/{id}/claim", async (string id, HttpContext h, ServerCore core) =>
+        {
+            var body = await h.BodyAsync();
+            return await ApiHelpers.HandleAsync(h, () => core.ClaimWorkstationAsync(h.Auth(core), id, body, h.RequestAborted));
+        });
         app.MapPost("/api/v1/workstations/{id}/approve", async (string id, HttpContext h, ServerCore core) =>
         {
             var body = await h.BodyAsync(optional: true);

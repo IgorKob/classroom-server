@@ -63,8 +63,9 @@ public sealed class FileTests
 
     private static string FlipLastChar(string token)
     {
-        var replacement = token[^1] == 'A' ? 'B' : 'A';
-        return token[..^1] + replacement;
+        var index = token.Length / 2;
+        var replacement = token[index] == 'A' ? 'B' : 'A';
+        return token[..index] + replacement + token[(index + 1)..];
     }
 
     [Fact]
@@ -735,7 +736,9 @@ public sealed class FileTests
         // unknown and unavailable workstations
         await env.ThrowsCodeAsync(() => CreateTransferAsync(env, f.TeacherAAuth, "missing-ws", recipients), "NOT_FOUND");
         await env.ThrowsCodeAsync(() => CreateTransferAsync(env, f.TeacherAAuth, f.WsA1.Id, new[] { "missing-ws" }), "NOT_FOUND");
-        var pending = env.Enroll("pending-pc", classroomId: f.RoomA);
+        var pending = env.Enroll("pending-pc");
+        var pendingRecord = env.Store.GetWorkstationById(pending.Id)!;
+        env.Store.UpdateWorkstation(pendingRecord with { ClassroomId = f.RoomA });
         await env.ThrowsCodeAsync(() => CreateTransferAsync(env, env.Admin, pending.Id, new[] { f.WsA2.Id }), "TARGET_OFFLINE");
         await env.Core.UpdateWorkstationAsync(env.Admin, f.WsA1.Id, Json(new { adminStatus = "disabled" }));
         await env.ThrowsCodeAsync(() => CreateTransferAsync(env, env.Admin, f.WsA1.Id, new[] { f.WsA2.Id }), "TARGET_OFFLINE");

@@ -77,4 +77,59 @@ public sealed class DeliveryTests
             { workstationIds = new[] { supported.Id }, text = "hi" }), null));
         Assert.Equal("TARGET_OFFLINE", offlineError.Code);
     }
+
+    [Fact]
+    public async Task File_progress_is_persisted_notified_and_exposed_in_delivery_view()
+    {
+        using var env = new CoreEnv();
+        var room = env.CreateClassroom();
+        var pc = await env.ActiveWorkstationAsync(room, "PC-1", DeliveryModules);
+        var bytes = Encoding.UTF8.GetBytes("0123456789");
+        var digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var created = Json(await env.Core.CreateDeliveryAsync(env.Admin, Json(new
+        {
+            workstationIds = new[] { pc.Id },
+            attachment = new { fileName = "task.txt", sizeBytes = bytes.Length, sha256 = digest },
+        }), null));
+        var id = created.Text("id")!;
+        await env.Core.UploadDeliveryAsync(env.Admin, id, new MemoryStream(bytes), bytes.Length);
+        var adminConn = await env.ConnectUserAsync(env.Admin);
+        await env.Core.SendAsync(adminConn, "subscribe", new { topics = new[] { "delivery.*" } });
+
+        var progress = await env.Core.SendAsync(pc.Connection, "delivery.progress",
+            new { deliveryId = id, bytesDone = 4 });
+        var ack = pc.Connection.Last("delivery.progress.ack");
+        Assert.Equal(progress.Id, ack.ReplyTo);
+        Assert.Equal(4, ack.Payload.Long("bytesDone"));
+        Assert.Equal(40, ack.Payload.Long("progress"));
+
+        var stored = env.Store.GetDeliveryTarget(id, pc.Id)!;
+        Assert.Equal(4, stored.BytesDone);
+        var view = Json(env.Core.GetDeliveryView(env.Admin, id));
+        var target = view.GetProperty("targets")[0];
+        Assert.Equal(4, target.Long("bytesDone"));
+        Assert.Equal(10, target.Long("sizeBytes"));
+        Assert.Equal(40, target.Long("progress"));
+
+        var evt = env.Store.ListEvents(0, 500).SingleOrDefault(e => e.Type == "delivery.progress");
+        // progress events are ephemeral; subscribers still receive them over WSS
+        Assert.Null(evt);
+        Assert.Contains(adminConn.Sent, e => e.Type == "event" &&
+            e.Payload.Text("type") == "delivery.progress" &&
+            e.Payload.GetProperty("payload").Long("bytesDone") == 4);
+        Assert.Contains(adminConn.Sent, e => e.Type == "delivery.updated" &&
+            e.Payload.GetProperty("targets")[0].Long("progress") == 40);
+
+        await env.Core.SendAsync(pc.Connection, "delivery.progress", new { deliveryId = id, bytesDone = 11 });
+        Assert.Equal("VALIDATION_ERROR", pc.Connection.ErrorCode());
+        var foreign = await env.ActiveWorkstationAsync(room, "PC-2", DeliveryModules);
+        await env.Core.SendAsync(foreign.Connection, "delivery.progress", new { deliveryId = id, bytesDone = 5 });
+        Assert.Equal("FORBIDDEN", foreign.Connection.ErrorCode());
+
+        await env.Core.HandleMessageAsync(pc.Connection.Connection,
+            Envelope.Create("delivery.ack", new { deliveryId = id, status = "delivered" }));
+        var delivered = Json(env.Core.GetDeliveryView(env.Admin, id));
+        Assert.Equal(10, delivered.GetProperty("targets")[0].Long("bytesDone"));
+        Assert.Equal(100, delivered.GetProperty("targets")[0].Long("progress"));
+    }
 }
