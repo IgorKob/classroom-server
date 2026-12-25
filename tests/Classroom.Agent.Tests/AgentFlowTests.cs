@@ -251,7 +251,7 @@ public sealed class AgentFlowTests : IDisposable
         var digest = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         await using var server = new TestHttpServer(bytes);
         using var api = new CoreApiClient($"http://127.0.0.1:{server.Port}/", "");
-        var store = new AgentStateStore(_root);
+        var store = new AgentStateStore(_root, exportDirectory: Path.Combine(_root, "desktop"));
         var receiver = new DeliveryReceiver(store, api, _logger);
         var sent = new ConcurrentQueue<(string Type, JsonElement Payload)>();
         var payload = Payload(new Dictionary<string, object?>
@@ -269,6 +269,9 @@ public sealed class AgentFlowTests : IDisposable
         var final = Path.Combine(store.InboxDirectory, "delivery-1", "task.txt");
         Assert.True(File.Exists(final));
         Assert.Equal(bytes, await File.ReadAllBytesAsync(final));
+        var exported = Path.Combine(store.ExportDirectory, "task.txt");
+        Assert.True(File.Exists(exported));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(exported));
         Assert.True(File.Exists(Path.Combine(store.InboxDirectory, "delivery-1", "receipt.json")));
         Assert.True(File.Exists(Path.Combine(store.NotificationsDirectory, "delivery-1.json")));
         Assert.Contains(sent, x => x.Type == "delivery.progress" && x.Payload.GetProperty("bytesDone").GetInt64() == bytes.Length);
@@ -279,6 +282,7 @@ public sealed class AgentFlowTests : IDisposable
 
         await receiver.ReceiveAsync(payload, Collector(sent), CancellationToken.None);
         Assert.Equal(1, server.RequestCount);
+        Assert.Single(Directory.GetFiles(store.ExportDirectory, "task*.txt"));
         Assert.Equal(2, sent.Count(x => x.Type == "delivery.ack" && x.Payload.GetProperty("status").GetString() == "delivered"));
     }
 
@@ -289,7 +293,7 @@ public sealed class AgentFlowTests : IDisposable
         var actual = Encoding.UTF8.GetBytes("tampered");
         await using var server = new TestHttpServer(actual);
         using var api = new CoreApiClient($"http://127.0.0.1:{server.Port}/", "");
-        var store = new AgentStateStore(_root);
+        var store = new AgentStateStore(_root, exportDirectory: Path.Combine(_root, "desktop"));
         var receiver = new DeliveryReceiver(store, api, _logger);
         var sent = new ConcurrentQueue<(string Type, JsonElement Payload)>();
         var digest = Convert.ToHexString(SHA256.HashData(expected)).ToLowerInvariant();
@@ -307,6 +311,7 @@ public sealed class AgentFlowTests : IDisposable
 
         Assert.False(File.Exists(Path.Combine(store.InboxDirectory, "delivery-bad", "bad.bin")));
         Assert.False(File.Exists(Path.Combine(store.InboxDirectory, "delivery-bad", "receipt.json")));
+        Assert.False(Directory.Exists(store.ExportDirectory));
         var ack = sent.Last(x => x.Type == "delivery.ack").Payload;
         Assert.Equal("failed", ack.GetProperty("status").GetString());
         Assert.Contains("SHA-256", ack.GetProperty("error").GetString());

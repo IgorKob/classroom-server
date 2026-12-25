@@ -19,7 +19,7 @@ public sealed class TrayApplication : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add(_statusItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Открыть «Входящие»", null, (_, _) => OpenFolder(_store.InboxDirectory));
+        menu.Items.Add("Открыть «Входящие»", null, (_, _) => OpenFolder(_store.ExportDirectory));
         menu.Items.Add("Открыть журнал", null, (_, _) => OpenFolder(_store.LogsDirectory));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Выход", null, (_, _) => ExitThread());
@@ -28,7 +28,7 @@ public sealed class TrayApplication : ApplicationContext
             Icon = SystemIcons.Application, Text = "ClassroomAgent", Visible = true,
             ContextMenuStrip = menu,
         };
-        _icon.DoubleClick += (_, _) => OpenFolder(_store.InboxDirectory);
+        _icon.DoubleClick += (_, _) => OpenFolder(_store.ExportDirectory);
         _timer = new System.Windows.Forms.Timer { Interval = 1500 };
         _timer.Tick += (_, _) => Poll();
         _timer.Start();

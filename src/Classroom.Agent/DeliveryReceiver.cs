@@ -91,6 +91,7 @@ public sealed class DeliveryReceiver
                     }
                     File.Move(temporary, finalPath, overwrite: true);
                     savedFile = finalPath;
+                    await ExportToDesktopAsync(finalPath, fileName, ct);
                 }
                 catch
                 {
@@ -135,7 +136,7 @@ public sealed class DeliveryReceiver
     {
         var title = hasFile ? $"Получен файл: {fileName}" : "Новое сообщение";
         var message = text.Length > 300 ? text[..300] + "…" : text;
-        if (string.IsNullOrWhiteSpace(message)) message = hasFile ? "Файл сохранён во «Входящие»." : "Открыта папка входящих.";
+        if (string.IsNullOrWhiteSpace(message)) message = hasFile ? "Файл сохранён на рабочем столе." : "Открыта папка входящих.";
         await AgentJson.WriteAtomicAsync(Path.Combine(_store.NotificationsDirectory, id + ".json"),
             new { id, title, message, hasFile, at = _clock() }, ct);
     }
@@ -153,5 +154,37 @@ public sealed class DeliveryReceiver
             name = name[..(150 - extension.Length)] + extension;
         }
         return name;
+    }
+
+    private async Task ExportToDesktopAsync(string sourcePath, string fileName, CancellationToken ct)
+    {
+        try
+        {
+            Directory.CreateDirectory(_store.ExportDirectory);
+            var destination = UniqueExportPath(_store.ExportDirectory, fileName);
+            await using var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var target = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                65536, FileOptions.Asynchronous);
+            await source.CopyToAsync(target, ct);
+            _logger.Info($"Файл доставки сохранён на рабочем столе: {Path.GetFileName(destination)}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Warn($"Не удалось сохранить файл доставки на рабочий стол: {ex.Message}");
+        }
+    }
+
+    private static string UniqueExportPath(string directory, string fileName)
+    {
+        var candidate = Path.Combine(directory, fileName);
+        if (!File.Exists(candidate)) return candidate;
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+        for (var index = 2; ; index++)
+        {
+            candidate = Path.Combine(directory, $"{stem} ({index}){extension}");
+            if (!File.Exists(candidate)) return candidate;
+        }
     }
 }

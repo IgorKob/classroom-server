@@ -9,10 +9,11 @@ public sealed class AgentStateStore
     public string CredentialPath { get; }
     public string IdentityPath { get; }
     public string InboxDirectory { get; }
+    public string ExportDirectory { get; }
     public string NotificationsDirectory { get; }
     public string LogsDirectory { get; }
 
-    public AgentStateStore(string? root = null, string? configPath = null)
+    public AgentStateStore(string? root = null, string? configPath = null, string? exportDirectory = null)
     {
         Root = Path.GetFullPath(root ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ClassroomAgent"));
@@ -20,6 +21,8 @@ public sealed class AgentStateStore
         CredentialPath = Path.Combine(Root, "credential.dat");
         IdentityPath = Path.Combine(Root, "identity.json");
         InboxDirectory = Path.Combine(Root, "inbox");
+        ExportDirectory = Path.GetFullPath(exportDirectory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "Входящие ClassroomAgent"));
         NotificationsDirectory = Path.Combine(Root, "notifications");
         LogsDirectory = Path.Combine(Root, "logs");
         Directory.CreateDirectory(Root);
